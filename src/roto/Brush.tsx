@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Minus, RotateCcw } from 'lucide-react'
 import { alphaCanvas, readMask, type Mask } from './masks'
 import { waitFor } from '../media/source'

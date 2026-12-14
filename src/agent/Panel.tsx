@@ -1,4 +1,4 @@
-﻿import { flagship } from './composite'
+import { flagship } from './composite'
 import { useState } from 'react'
 import { Sparkles, Check, X, GitBranch, Terminal, Layers } from 'lucide-react'
 import { command, type Clip } from '../domain/editor'

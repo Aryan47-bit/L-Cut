@@ -1,4 +1,4 @@
-﻿import { Repository } from '../repo/Repository'
+import { Repository } from '../repo/Repository'
 import {
   GitFork,
   GitBranch,
