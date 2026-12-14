@@ -20,7 +20,7 @@ The local workspace already has the approved model. On a fresh checkout, run `no
 
 Select a plain V1 clip up to 12s with V2 and V3 free. In Agent choose Subject composite prompt, Preview draft, then Before / After. Apply and select V3 to edit feather or paint on the green source overlay. Corrections affect one source frame. Inspector also offers a manual ellipse. For comparison, use a clear shot of one moving person. Check occlusion by scrubbing and reopen the downloaded export. Background blur can bleed across silhouettes. Source seeking is approximate. Backup requires retaining originals and regenerating masks and manual corrections after storage loss. The manifest has no mask pixels.
 
-The generated synthetic video and black frame test the runtime and editing pipeline. Moving-person acceptance is pending.
+For a manual check, compare the green source overlay with the moving subject. Check hair, hands, shadows and shoes before approving. The model can include pavement between the feet and miss fine head detail.
 
 ## Timeline history
 Create a branch in History or enter a new branch name when applying an Agent draft. Switch with the top selector. Each branch has its own persistent undo and redo pointers. Original media and immutable masks are shared.
@@ -66,19 +66,33 @@ The [Zod schemas](src/domain/editor.ts) define valid fields and ranges. The [loc
 2. Run the subject composite prompt. Review the trace and switch between Before and After. Apply to a new branch named cinematic.
 3. Select V3, change feather and paint a correction. Scrub adjacent frames. Select V2 to change the title.
 4. Return to main. Create clean, change scale, then compare cinematic in History. Cherry-pick a title edit only onto a branch containing that title. Use a shared baseline clip for a conflicting scale edit.
-5. Select the intended branch, export and re-import the file. Check picture and sound. The next validation step is to repeat this on a consenting moving person.
+5. Select the intended branch, export and re-import the file. Check picture and sound. Check the title remains behind the moving subject at several times.
 
 ## Verification
 Run `npm test` and `npm run test:e2e` after model setup. Tests that need the model skip if it is missing. For the branch export checks alone run `npm run test:e2e -- -g "composite plumbing"`. Recordings and screenshots go under `test-results/` and are replaced by later test runs.
 
-On an Intel Core i5-13420H with Chrome 158.0.8127.108, Node 24 and MediaPipe Tasks Vision 1.4.0, typecheck and build passed, along with 11 unit and 9 browser tests. The full run processed 181 synthetic 640×360 frames in 10.5 s on the CPU. The non-person fixture produced mostly empty masks as expected.
+On an Intel Core i5-13420H with Chrome 158.0.8127.108, Node 24 and MediaPipe Tasks Vision 1.4.0, typecheck and build passed, along with 11 unit and 10 browser tests including the opt-in walking clip. An earlier synthetic run processed 181 synthetic 640×360 frames in 10.5 s on the CPU. The non-person fixture produced mostly empty masks as expected.
 
 | Branch | Expected | Video | Audio | Picture sampled at 1, 3 and 5 s |
 |---|---:|---:|---:|---|
 | cinematic | 6.033 s | 6.038 s | 5.991 s | Center title visible, square moved |
 | ellipse | 6.033 s | 6.043 s | 5.991 s | Manual mask covered center text, side text visible |
 
-Both 1280×720 outputs reopened in Chrome. Each had 440 positive zero crossings between 1 and 2 s of the generated 440 Hz tone. The test allows 0.25 s duration error. These measurements cover synthetic compositing and capture. Moving-person mask quality and audio sync on real footage remain unverified.
+Both 1280×720 outputs reopened in Chrome. Each had 440 positive zero crossings between 1 and 2 s of the generated 440 Hz tone. The test allows 0.25 s duration error. These measurements cover synthetic compositing and capture. The separate walking clip has silent stereo audio, so audible sync on real footage remains unverified.
+
+### Moving-person check
+The optional [Playwright test](e2e/person.spec.ts) uses a local clip supplied at run time. Choose a 5–12 second shot with a single prominent, centered person crossing the middle title at roughly 12%, 49% and 86% of the clip. Use a video with a decodable audio track. In PowerShell run the following after model setup.
+
+```powershell
+$env:LCUT_VIDEO = 'C:\path\to\your-clip.mp4'
+npm run test:e2e -- person.spec.ts
+```
+
+The test generates a draft, applies it to cinematic, forks review, changes both zoom endpoints and feather, paints and resets a diagnostic stroke, reloads, exports and reopens the result. It checks frame coverage, differences between masks, correction isolation, source alignment after split and trim, duration and audio energy. It also compares title pixels in the re-imported file with a title-only render and the masked preview. The dark foreground check is specific to this shot. Review the exported samples visually for other lighting and compositions.
+
+The 11.89 s walk test generated 356 masks at 640×360 in 15.6 s. At 1.4, 5.8 and 10.2 s, the subject covered some title pixels and left others visible in the 11.874 s MP4. Both source audio channels decoded as silence and the export retained silence. The overlay showed some missing head detail and shadow leakage around the shoes.
+
+The source remains outside Git. Test artifacts include footage in ignored directories. Keep these local unless you have permission to share them.
 
 ## Third-party software
 See [runtime licenses and notices](docs/THIRD_PARTY_NOTICES.txt). The [model setup script](scripts/model.mjs) fetches the Google selfie segmenter separately and checks its digest. Model weights and WASM downloads are excluded from Git. Check the model distribution terms before redistributing weights.

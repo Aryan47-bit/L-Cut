@@ -1,15 +1,15 @@
 ﻿# L Cut
-Stage 5 synthetic demo verified. Final moving-person acceptance still pending.
-Stages 0–2 and 4 passed. Stage 3 local inference works on test inputs. No LLM provider.
-npm ci, node scripts/model.mjs --download (fresh checkout only), npm run dev. Keep original media.
-Model checksum verified. npm run typecheck, npm run build, npm test (11), npm run test:e2e (9) passed.
-Vite warns about Lucide client directives. Chrome 158.0.8127.108 on Intel i5-13420H.
-MediaPipe selfie float16 v1 CPU processed 181 synthetic 640x360 frames in 10.5s, mostly empty.
-Full suite reopened cinematic (6.038s video) and ellipse (6.043s video), expected 6.033s.
-Both had 5.991s decoded audio and 440 positive zero crossings from 1 to 2s.
-Title visibility and manual occlusion checked at 1, 3 and 5s. Real-time capture can drift or stall.
-Branch reload, isolated correction, A/B, merge, pick, conflicts, stale heads and undo passed.
-README.md has commands, tool list, architecture and demo. docs/workspace.png shows a manual mask.
-Local-only MP4s in local-demo/ are from the separate 6.000s targeted run. No push or publication.
-Next: use a rights-cleared moving-person clip with sound. Verify three distinct aligned model masks,
-title occlusion, brush isolation and picture/audio after export. No such clip supplied yet.
+Stages 0–5 verified for the bounded demo, including real moving-person inference and export.
+npm ci, node scripts/model.mjs --download (fresh checkout only), npm run dev. Keep originals.
+Typecheck, build, npm test (11) and npm run test:e2e -- --workers=1 (10) passed.
+Set LCUT_VIDEO to the local MP4 before browser tests. See README.md for shot requirements.
+Chrome 158.0.8127.108, Intel Core i5-13420H. Offline deterministic agent. No LLM provider.
+MediaPipe Selfie Segmenter float16 v1 CPU, 356 masks at 640×360 in 15.6s on 11.889s walking clip.
+Frames 42, 174, 306 showed distinct aligned masks. Some pavement, shadows and missing head detail.
+At frame 120 a diagnostic brush stroke changed 491 pixels and zero on either adjacent frame.
+Main and cinematic unaffected. Reset stroke before export. Matched zoom keys 1.08 and feather 3px restored.
+Split/trim preserved source alignment. Reopened review MP4 1280×720, 11.874s vs 11.867s timeline.
+Encoded title partly occluded at 1.4, 5.8 and 10.2s. Zero reported timeline skips or drift corrections.
+Silent stereo source and export. Synthetic 440 Hz test passed. Audible sync on real footage untested.
+Local-only results in local-demo/walk-review.mp4, walk-editor.png, person-masks.png and walk-export.png.
+Typecheck/build passed with nonblocking Vite directive and import warnings. No push or publication.

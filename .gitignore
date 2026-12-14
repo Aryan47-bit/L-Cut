@@ -1,6 +1,7 @@
 node_modules/
 dist/
 test-results/
+local-demo/
 playwright-report/
 .env*
 !.env.example
