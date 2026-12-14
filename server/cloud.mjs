@@ -42,7 +42,8 @@ export function cloudHandler(storage, env) {
         403,
       )
       requireThat(
-        env.BLOB_READ_WRITE_TOKEN,
+        // Vercel supplies rotating OIDC credentials to the SDK at runtime.
+        env.BLOB_STORE_ID || env.BLOB_READ_WRITE_TOKEN,
         'Shared repositories need a private Vercel Blob store. Local editing remains available.',
         503,
       )

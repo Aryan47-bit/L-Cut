@@ -1,4 +1,5 @@
-﻿// Exercise the production browser bundle and the same API handler as Vercel.
+import { gzipSync } from 'node:zlib'
+// Exercise the production browser bundle and the same API handler as Vercel.
 // Only the private Blob service is substituted. Nothing is published.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -23,18 +24,23 @@ const storage = {
   },
 }
 const handler = cloudHandler(storage, {
-  BLOB_READ_WRITE_TOKEN: 'test',
+  BLOB_STORE_ID: 'store_test',
   LCUT_CREATE_KEY: key,
 })
 assert.equal(typeof runtime.fetch, 'function')
-if (!process.env.BLOB_READ_WRITE_TOKEN) {
-  const unavailable = await runtime.fetch(
+for (const [env, expected] of [
+  [{}, 503],
+  [{ BLOB_READ_WRITE_TOKEN: 'legacy' }, 404],
+  [{ BLOB_STORE_ID: 'store_test' }, 404],
+]) {
+  const response = await cloudHandler(storage, env)(
     new Request('https://test.invalid/api/repos', {
       method: 'POST',
       headers: { 'x-lcut': '1' },
+      body: gzipSync(JSON.stringify({ action: 'state', id: randomUUID() })),
     }),
   )
-  assert.equal(unavailable.status, 503)
+  assert.equal(response.status, expected)
 }
 const server = await preview({
   configFile: false,

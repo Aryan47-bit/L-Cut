@@ -27,7 +27,7 @@ Node labels SQLite experimental. Vite reports a future config-loader import warn
 
 ## Vercel
 Vite + Node 24 API, pinned model build and private Blob storage. See README.md for deployment.
-Local SQLite retained. Hosted collaboration requires BLOB_READ_WRITE_TOKEN and LCUT_CREATE_KEY.
+Local SQLite retained. Hosted collaboration uses BLOB_STORE_ID (OIDC) or a legacy read/write token, plus LCUT_CREATE_KEY.
 Clean temporary npm ci, npm run build:vercel and npm run test:vercel passed in Chrome.
 In-memory Blob substitute verified wrong key, stale write, invite and exact 7 MiB+ clone over three parts.
 npm run typecheck, npm test (11) and repository.spec.ts (4) passed. No hosted deployment or live Blob test.
