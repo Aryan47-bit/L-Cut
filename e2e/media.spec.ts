@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+﻿import { test, expect, type Page } from '@playwright/test'
 async function fixture(page: Page) {
   await page.getByTitle('Play', { exact: true }).waitFor()
   await page.evaluate(async () => {
@@ -122,4 +122,62 @@ test('edit, reload and re-import real capture with sound', async ({
   expect(Math.abs(stats.duration - expected)).toBeLessThan(0.25)
   expect(Math.abs(stats.audio - expected)).toBeLessThan(0.25)
   expect(stats.energy).toBeGreaterThan(0.001)
+})
+import { existsSync } from 'node:fs'
+test('composite plumbing on a synthetic non-person video', async ({
+  page,
+}, info) => {
+  test.skip(!existsSync('public/models/person.tflite'), 'Model setup required')
+  test.setTimeout(90000)
+  await page.goto('/')
+  await fixture(page)
+  const click = (text: string) => page.getByText(text, { exact: true }).click()
+  await click('Agent')
+  await click('Subject composite prompt')
+  await click('Preview draft')
+  const status = page.getByRole('status')
+  await expect(status).toContainText('frames ·', { timeout: 40000 })
+  console.log(await status.textContent())
+  await expect(page.locator('.clip')).toHaveCount(3)
+  await click('Before')
+  await expect(page.locator('.clip')).toHaveCount(1)
+  await click('After')
+  await click('Apply draft')
+  await expect(status).toContainText('Applied')
+  await page.locator('[data-track=V3] .clip').click()
+  const feather = page.getByLabel('Feather px')
+  await feather.fill('7')
+  await feather.press('Enter')
+  await expect(status).toContainText('updateMask')
+  await expect(page.getByText('Reset frame')).toBeEnabled()
+  const brush = page.getByLabel('Mask brush')
+  await brush.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await brush.click()
+  await expect(status).toContainText('Saved correction')
+  const check = await page.evaluate(async () => {
+    const path = '/src/persistence/store.ts'
+    const { db, load } = await import(path)
+    const { rev } = await load()
+    const m = rev.snapshot.clips.find((c: any) => c.mask).mask
+    const rows = await db.maskCorrections.toArray()
+    const original = await db.maskFrames.get([m.assetId, 0])
+    const i = 180 * 640 + 320
+    return [
+      rows.length,
+      rows[0].sourceFrame,
+      rows[0].alpha[i],
+      original.alpha[i],
+    ]
+  })
+  expect(check).toEqual([1, 0, 255, 0])
+  await page.reload()
+  await page.locator('[data-track=V3] .clip').click()
+  await expect(feather).toHaveValue('7')
+  const download = page.waitForEvent('download', { timeout: 20000 })
+  await click('Export')
+  const file = await download,
+    path = info.outputPath(file.suggestedFilename())
+  await file.saveAs(path)
+  await page.locator('input[type=file]').setInputFiles(path)
+  await expect(page.locator('.asset')).toHaveCount(2)
 })

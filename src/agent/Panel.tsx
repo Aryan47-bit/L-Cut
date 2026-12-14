@@ -1,3 +1,4 @@
+import { flagship } from './composite'
 import { useState } from 'react'
 import { command, type Clip } from '../domain/editor'
 import { uuid, type Session } from '../persistence/store'
@@ -10,6 +11,7 @@ export function Panel({
   review,
   approve,
   disabled,
+  roto,
 }: {
   s: Session
   selected?: Clip
@@ -18,12 +20,20 @@ export function Panel({
   review: (d?: Draft, show?: boolean) => void
   approve: () => void
   disabled: boolean
+  roto: (full: boolean, manual: boolean) => void
 }) {
   const [text, T] = useState(''),
     [error, E] = useState('')
   const before = s.rev.snapshot
   function build() {
     E('')
+    if (
+      [flagship.toLowerCase(), flagship.slice(0, -1).toLowerCase()].includes(
+        text.trim().toLowerCase(),
+      )
+    )
+      return roto(true, false)
+    if (/^isolate the person\.?$/i.test(text.trim())) return roto(false, false)
     try {
       review(
         execute(
@@ -42,6 +52,9 @@ export function Panel({
     <fieldset disabled={disabled}>
       <h4>Local command agent</h4>
       <p>Deterministic · offline · no LLM</p>
+      {!draft && (
+        <button onClick={() => T(flagship)}>Subject composite prompt</button>
+      )}
       <textarea
         rows={4}
         aria-label="Edit prompt"

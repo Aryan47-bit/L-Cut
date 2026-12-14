@@ -1,3 +1,5 @@
+import { MaskLayer } from '../render/mask'
+import { readMask } from '../roto/masks'
 import { duration, seconds, type Project } from '../domain/editor'
 import { resolveRenderPlan } from '../render/plan'
 import type { Source } from '../persistence/store'
@@ -10,6 +12,7 @@ type Decoder = {
   ready: Promise<void>
 }
 export class Player {
+  masks = new MaskLayer()
   audio = new AudioContext()
   bus = this.audio.createGain()
   pool = new Map<string, Decoder>()
@@ -85,6 +88,11 @@ export class Player {
       }),
     )
     if (g !== this.generation) return
+    const mattes = new Map<string, HTMLCanvasElement>()
+    for (const { c, sourceFrame } of plan)
+      if (c.kind === 'media' && c.mask)
+        mattes.set(c.id, await this.masks.get(c.mask, sourceFrame))
+    if (g !== this.generation) return
     const ctx = this.canvas.getContext('2d')!
     ctx.fillStyle = 'black'
     ctx.fillRect(0, 0, 1280, 720)
@@ -108,13 +116,28 @@ export class Player {
           w = a.width!,
           h = a.height!,
           s = Math.min(1280 / w, 720 / h)
-        ctx.drawImage(
-          this.pool.get(c.id)!.el,
-          (-w * s) / 2,
-          (-h * s) / 2,
-          w * s,
-          h * s,
-        )
+        if (c.mask) {
+          ctx.filter = 'none'
+          ctx.drawImage(
+            this.masks.paint(
+              this.pool.get(c.id)!.el,
+              mattes.get(c.id)!,
+              c.mask,
+              w * s,
+              h * s,
+              filter,
+            ),
+            -640,
+            -360,
+          )
+        } else
+          ctx.drawImage(
+            this.pool.get(c.id)!.el,
+            (-w * s) / 2,
+            (-h * s) / 2,
+            w * s,
+            h * s,
+          )
       }
       ctx.restore()
     }
@@ -148,6 +171,13 @@ export class Player {
               : undefined,
           ),
         )
+      if (record)
+        for (const c of p.clips)
+          if (c.kind === 'media' && c.mask)
+            for (let i = 0; i < c.duration; i++) {
+              if (!this.running) return
+              await readMask(c.mask, c.sourceIn + i)
+            }
       await this.draw(p, assets, start)
       if (!this.running) return
       if (record) finish = capture(this.canvas, this.bus)

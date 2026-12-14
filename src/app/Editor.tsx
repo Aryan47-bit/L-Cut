@@ -1,3 +1,6 @@
+﻿import { composite } from '../agent/composite'
+import { generatePersonMask, correct } from '../roto/masks'
+import { Brush } from '../roto/Brush'
 import { Panel } from '../agent/Panel'
 import type { Draft } from '../agent/planner'
 import { Animation, kinds, addEffect } from '../ui/Animation'
@@ -99,6 +102,74 @@ function Workspace({
   const canvas = useRef<HTMLCanvasElement>(null),
     player = useRef<Player | null>(null),
     picker = useRef<HTMLInputElement>(null)
+  const job = useRef<AbortController | null>(null)
+  const video =
+    selected?.kind === 'media'
+      ? assets.find((a) => a.id === selected.assetId && a.kind === 'video')
+      : undefined
+  const mask = selected?.kind === 'media' ? selected.mask : undefined
+  const sourceFrame = selected ? selected.sourceIn + f - selected.start : 0
+  function roto(full: boolean, manual: boolean) {
+    void task('Masking', async () => {
+      if (!video || !selected || mask)
+        throw Error('Select an unmasked video first')
+      if (
+        full &&
+        (selected.trackId !== 'V1' ||
+          selected.effects.length ||
+          selected.keyframes.length ||
+          selected.duration < 2 ||
+          p.clips.some(
+            (c) =>
+              ['V2', 'V3'].includes(c.trackId) &&
+              end(c) > selected.start &&
+              c.start < end(selected),
+          ))
+      )
+        throw Error(
+          'Use a plain V1 video and clear V2 and V3 for the composite.',
+        )
+      const controller = (job.current = new AbortController())
+      const asset = await generatePersonMask(
+        selected,
+        video,
+        controller.signal,
+        M,
+        manual,
+      )
+      controller.signal.throwIfAborted()
+      const d = composite(selected, p, assets, rev.id, asset, full)
+      set({ ...s, assets: [...assets, asset] })
+      review(d, true)
+      R('Agent')
+    })
+  }
+  function stroke(alpha?: Uint8ClampedArray) {
+    if (!mask || blocked) return
+    void task('Saving', async () => {
+      const asset = await correct(mask, sourceFrame, alpha)
+      const next = { ...s, assets: [...assets, asset] }
+      const batch: Command[] = [
+        {
+          op: 'updateMask',
+          clipId: id,
+          values: { correctionAssetId: asset.id },
+        },
+      ]
+      set(
+        await save(
+          next,
+          revision(
+            applyBatch(p, batch, next.assets).snapshot,
+            [rev.id],
+            batch,
+            'Correct frame ' + sourceFrame,
+          ),
+        ),
+      )
+      M('Saved correction · source frame ' + sourceFrame)
+    })
+  }
   const [tab, T] = useState('Media')
   function error(e: unknown) {
     M(e instanceof Error ? e.message : String(e))
@@ -340,21 +411,23 @@ function Workspace({
               >
                 Drop files or browse
               </button>
-              {assets.map((a) => (
-                <div className="asset" key={a.id}>
-                  {a.thumb && <img src={a.thumb} alt="" />}
-                  {a.name}
-                  <p>
-                    {a.width ? a.width + ' × ' + a.height : 'Audio'} ·{' '}
-                    {a.durationFrames
-                      ? (a.durationFrames / 30).toFixed(2) + 's'
-                      : 'Still'}
-                  </p>
-                  <button disabled={blocked} onClick={() => add(a)}>
-                    Add to timeline
-                  </button>
-                </div>
-              ))}
+              {assets
+                .filter((a) => a.kind !== 'mask')
+                .map((a) => (
+                  <div className="asset" key={a.id}>
+                    {a.thumb && <img src={a.thumb} alt="" />}
+                    {a.name}
+                    <p>
+                      {a.width ? a.width + ' × ' + a.height : 'Audio'} ·{' '}
+                      {a.durationFrames
+                        ? (a.durationFrames / 30).toFixed(2) + 's'
+                        : 'Still'}
+                    </p>
+                    <button disabled={blocked} onClick={() => add(a)}>
+                      Add to timeline
+                    </button>
+                  </div>
+                ))}
               <details>
                 <summary>Project manifest</summary>
                 <p>Metadata only. Keep original media separately.</p>
@@ -429,12 +502,84 @@ function Workspace({
                 preview,
                 review,
                 approve,
+                roto,
                 disabled: busy,
               }}
             />
           ) : selected ? (
             <fieldset key={rev.id + id} disabled={blocked}>
               <Inspector c={selected} edit={edit} />
+              {video && (
+                <>
+                  <h4>Mask</h4>
+                  {mask ? (
+                    <>
+                      <Field
+                        label="Feather px"
+                        value={mask.featherPx}
+                        change={(v) =>
+                          edit({
+                            op: 'updateMask',
+                            clipId: id,
+                            values: { featherPx: +v },
+                          })
+                        }
+                      />
+                      <button
+                        aria-pressed={mask.invert}
+                        onClick={() =>
+                          edit({
+                            op: 'updateMask',
+                            clipId: id,
+                            values: { invert: !mask.invert },
+                          })
+                        }
+                      >
+                        Invert
+                      </button>
+                      <button
+                        onClick={() =>
+                          edit({
+                            op: 'updateMask',
+                            clipId: id,
+                            values: {
+                              mode:
+                                mask.mode === 'foreground'
+                                  ? 'background'
+                                  : 'foreground',
+                            },
+                          })
+                        }
+                      >
+                        {mask.mode}
+                      </button>
+                      <button
+                        onClick={() => edit({ op: 'removeMask', clipId: id })}
+                      >
+                        Remove mask
+                      </button>
+                      {!blocked && f >= selected.start && f < end(selected) && (
+                        <Brush
+                          key={sourceFrame}
+                          m={mask}
+                          f={sourceFrame}
+                          blob={video.blob}
+                          save={stroke}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <button onClick={() => roto(false, false)}>
+                        Isolate person
+                      </button>
+                      <button onClick={() => roto(false, true)}>
+                        Manual ellipse
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
               <Animation c={selected} f={f} edit={edit} />
             </fieldset>
           ) : (
@@ -446,7 +591,12 @@ function Workspace({
       <Timeline
         {...{ p, assets, f, selected, select, seek, edit, disabled: blocked }}
       />
-      <footer role="status">{msg}</footer>
+      <footer role="status">
+        {mode === 'Masking' && (
+          <button onClick={() => job.current?.abort()}>Cancel mask</button>
+        )}
+        {msg}
+      </footer>
     </>
   )
 }

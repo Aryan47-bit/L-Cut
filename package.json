@@ -10,6 +10,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.4.0",
     "dexie": "^4.4.7",
     "lucide-react": "^1.91.0",
     "react": "^19.3.1",

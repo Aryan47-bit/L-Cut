@@ -1,4 +1,4 @@
-import Dexie, { type Table } from 'dexie'
+﻿import Dexie, { type Table } from 'dexie'
 import {
   initial,
   validate,
@@ -18,7 +18,7 @@ export type Revision = {
   label: string
   createdAt: string
 }
-const db = new Dexie('l-cut') as Dexie & {
+export const db = new Dexie('l-cut') as Dexie & {
   assets: Table<Source, string>
   revisions: Table<Revision, string>
   branches: Table<
@@ -100,7 +100,8 @@ export async function save(s: Session, action: Revision | 'undo' | 'redo') {
 }
 export function storeSource(a: Source) {
   return db.transaction('rw', db.assets, async () => {
-    if ((await db.assets.count()) >= 8) throw Error('Eight source limit')
+    if ((await db.assets.filter((a) => a.kind !== 'mask').count()) >= 8)
+      throw Error('Eight source limit')
     await db.assets.add(a)
   })
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 export const codec = [
   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
   'video/webm;codecs=vp8,opus',
@@ -5,6 +6,17 @@ export const codec = [
 ].find((x) => window.MediaRecorder?.isTypeSupported(x))
 const video = document.createElement('video')
 export function Probe() {
+  const [status, S] = useState('Unchecked')
+  async function check() {
+    S('Loading…')
+    try {
+      const m = await (await import('../roto/provider')).provider()
+      m.dispose()
+      S('Ready · selfie v1 CPU')
+    } catch {
+      S('Unavailable · run model setup')
+    }
+  }
   return (
     <details>
       <summary>Capabilities</summary>
@@ -24,7 +36,9 @@ export function Probe() {
           {t} · {video.canPlayType(t) || 'unsupported'}
         </p>
       ))}
-      <p>Person model · not installed</p>
+      <p>
+        Person model · {status} <button onClick={check}>Check model</button>
+      </p>
     </details>
   )
 }

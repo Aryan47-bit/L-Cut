@@ -7,4 +7,12 @@ Chrome fixture split at 2s, trim, move, undo, reload, play, export and re-import
 Stage 2 passed. npm test (7), npm run typecheck, npm run build, npm run test:e2e (4).
 Deterministic local planner only. Draft review, atomic undo/redo and stale tab rejection verified.
 No external provider. Vite warns about Lucide use-client directive. No server rendering.
-Next: Stage 3. Model download approved. Consented video pending.
+Last complete milestone is stage-2 (8c4fc02). Stage 3 preview only.
+Model approved, downloaded locally and verified. Fresh setup: node scripts/model.mjs --download
+npm test 8 passed. npm run typecheck and npm run build passed. npm run test:e2e 7 passed in Chrome.
+Real CPU selfie v1 on non-person fixture: 181 frames at 640x360 in 16.8s, mostly empty as expected.
+Synthetic alpha, source alignment, brush isolation, reload and composite export/re-import passed.
+A full run stalled during capture. Disabled brush decoder during transport. Full rerun passed.
+Next: test a user-supplied consenting moving-person video (pending), verify masks at three frames,
+occlusion, correction, zoom and exported picture and sound. Do not advance until Stage 3 passes.
+Stages 4 and 5 pending. No branch UI, compare, merge or cherry-pick yet.

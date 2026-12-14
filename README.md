@@ -8,3 +8,10 @@ Keep the tab visible for real-time MP4 or WebM recording. Seeking and capture ca
 
 ## Local command agent
 Select a clip, open Agent and try `split at 2s, zoom in over 4s, add title Hello`. Compare Before and After, then apply or discard. Edits after a split target the right half. Inspect editable scale keys under Inspector. The supported commands panel lists typed JSON tools. No LLM adapter or paid service is active. Canvas blur may soften the frame edges. Animated properties use their keys until those keys are removed.
+
+## Stage 3 preview
+The local workspace already has the approved model. On a fresh checkout, run `node scripts/model.mjs --download` to fetch the pinned Google MediaPipe Selfie Segmenter float16 v1 and copy the matching npm WASM runtime. The script verifies SHA-256. Model and runtime files stay out of Git. See [MediaPipe Image Segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter/web_js). No footage leaves the browser. Use Inspector → Capabilities → Check model to verify setup.
+
+Select a plain V1 clip up to 12s with V2 and V3 free. In Agent choose Subject composite prompt, Preview draft, then Before / After. Apply and select V3 to edit feather or paint on the green source overlay. Corrections affect one source frame. Inspector also offers a manual ellipse. For comparison, use a clear shot of one moving person. Check occlusion by scrubbing and reopen the downloaded export. Background blur can bleed across silhouettes. Source seeking is approximate. Backup requires retaining originals and regenerating masks and manual corrections after storage loss. The manifest has no mask pixels.
+
+The included synthetic video and black frame test the runtime and editing pipeline. Moving-person acceptance is pending. Branches, merging and cherry-picking are pending.

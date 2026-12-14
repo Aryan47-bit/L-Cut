@@ -92,6 +92,7 @@ export interface Asset {
   from?: number
   to?: number
   completed?: boolean
+  sourceMask?: string
 }
 export const initial = (id: string): Project => ({
   schemaVersion: 1,
@@ -257,6 +258,9 @@ export function validate(p: Project, assets: Asset[]) {
           check(
             m.kind === 'mask' &&
               m.completed &&
+              (mid === c.mask.assetId
+                ? !m.sourceMask
+                : m.sourceMask === c.mask.assetId) &&
               m.source === c.assetId &&
               m.from! <= c.sourceIn &&
               m.to! >= c.sourceIn + c.duration,
