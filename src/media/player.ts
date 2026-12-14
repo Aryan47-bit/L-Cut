@@ -1,89 +1,182 @@
-import {duration,seconds,type Project} from '../domain/editor'
-import {resolveRenderPlan} from '../render/plan'
-import type {Source} from '../persistence/store'
-import {waitFor} from './source'
-import {capture} from '../export/capture'
-type Decoder={el:HTMLVideoElement|HTMLImageElement;gain?:GainNode;url:string;ready:Promise<void>}
-export class Player{
- audio=new AudioContext()
- bus=this.audio.createGain()
- pool=new Map<string,Decoder>()
- generation=0
- running=false
- corrections=0
- constructor(public canvas:HTMLCanvasElement){this.bus.connect(this.audio.destination)}
- get(id:string,a:Source){
- let d=this.pool.get(id)
- if(d)return d
- const url=URL.createObjectURL(a.blob)
- if(a.kind==='image'){
- const el=new Image();el.src=url;d={el,url,ready:el.decode()}
- }else{
- const el=document.createElement('video');el.preload='auto';el.playsInline=true;el.src=url
- const gain=this.audio.createGain();this.audio.createMediaElementSource(el).connect(gain).connect(this.bus)
- d={el,url,gain,ready:waitFor(el,'loadeddata')}
- }
- this.pool.set(id,d);return d
- }
- stop(){this.running=false;this.generation++;for(const {el} of this.pool.values())if(el instanceof HTMLVideoElement)el.pause()}
- dispose(){this.stop();for(const d of this.pool.values())this.release(d);void this.audio.close()}
- release(d:Decoder){d.gain?.disconnect();d.el.removeAttribute('src');URL.revokeObjectURL(d.url)}
- async draw(p:Project,assets:Source[],f:number,play=false){
- const g=++this.generation,plan=resolveRenderPlan(p,f)
- for(const [id,d] of this.pool)if(!plan.some(l=>l.c.id===id)&&d.el instanceof HTMLVideoElement)d.el.pause()
- await Promise.all(plan.map(async({c,gain,sourceFrame})=>{
- if(c.kind==='title')return
- const d=this.get(c.id,assets.find(a=>a.id===c.assetId)!)
- await d.ready
- const el=d.el
- if(g!==this.generation||!(el instanceof HTMLVideoElement))return
- d.gain!.gain.value=gain
- const time=seconds(sourceFrame)
- if(Math.abs(el.currentTime-time)>(play&&!el.paused?2/30:.0001)){
- if(play&&!el.paused)this.corrections++
- el.currentTime=time;await waitFor(el,'seeked')
- }else if(el.seeking)await waitFor(el,'seeked')
- if(play&&g===this.generation&&el.paused)await el.play()
- }))
- if(g!==this.generation)return
- const ctx=this.canvas.getContext('2d')!
- ctx.fillStyle='black';ctx.fillRect(0,0,1280,720)
- for(const {c,tr,visible} of plan){
- if(!visible)continue
- ctx.save();ctx.translate(640+tr.x,360+tr.y);ctx.rotate(tr.rotation*Math.PI/180);ctx.scale(tr.scale,tr.scale);ctx.globalAlpha=tr.opacity
- if(c.kind==='title'){
- const t=c.title;ctx.font='bold '+t.fontSize+'px system-ui';ctx.textAlign=t.align;ctx.textBaseline='middle';ctx.fillStyle=t.color;ctx.fillText(t.text,t.x-640,t.y-360)
- }else{
- const a=assets.find(a=>a.id===c.assetId)!,w=a.width!,h=a.height!,s=Math.min(1280/w,720/h)
- ctx.drawImage(this.pool.get(c.id)!.el,-w*s/2,-h*s/2,w*s,h*s)
- }
- ctx.restore()
- }
- }
- async run(p:Project,assets:Source[],start:number,record:boolean,tick:(f:number)=>void){
- this.stop();this.running=true;this.corrections=0
- let finish:ReturnType<typeof capture>|undefined
- try{
- await this.audio.resume()
- for(const [id,d] of this.pool)if(!p.clips.some(c=>c.id===id)){this.release(d);this.pool.delete(id)}
- if(record)await Promise.all(p.clips.map(c=>c.kind==='media'?this.get(c.id,assets.find(a=>a.id===c.assetId)!).ready:undefined))
- await this.draw(p,assets,start)
- if(!this.running)return
- if(record)finish=capture(this.canvas,this.bus)
- const begin=performance.now(),total=duration(p)
- let last=-1,skipped=0
- while(this.running){
- const f=start+Math.floor((performance.now()-begin)*.03)
- if(record&&last>=0&&f-last>15)throw Error('Export stalled. Close other tabs and retry.')
- if(f>=total)break
- if(last!==f){if(last>=0)skipped+=f-last-1;last=f;tick(f);await this.draw(p,assets,f,true)}
- await new Promise(requestAnimationFrame)
- }
- const elapsed=performance.now()-begin
- if(finish&&this.running){
- const blob=await finish();finish=undefined
- return {blob,elapsed,skipped,corrections:this.corrections}
- }
- }finally{this.stop();if(finish)await finish()}
- }
+import { duration, seconds, type Project } from '../domain/editor'
+import { resolveRenderPlan } from '../render/plan'
+import type { Source } from '../persistence/store'
+import { waitFor } from './source'
+import { capture } from '../export/capture'
+type Decoder = {
+  el: HTMLVideoElement | HTMLImageElement
+  gain?: GainNode
+  url: string
+  ready: Promise<void>
+}
+export class Player {
+  audio = new AudioContext()
+  bus = this.audio.createGain()
+  pool = new Map<string, Decoder>()
+  generation = 0
+  running = false
+  corrections = 0
+  constructor(public canvas: HTMLCanvasElement) {
+    this.bus.connect(this.audio.destination)
+  }
+  get(id: string, a: Source) {
+    let d = this.pool.get(id)
+    if (d) return d
+    const url = URL.createObjectURL(a.blob)
+    if (a.kind === 'image') {
+      const el = new Image()
+      el.src = url
+      d = { el, url, ready: el.decode() }
+    } else {
+      const el = document.createElement('video')
+      el.preload = 'auto'
+      el.playsInline = true
+      el.src = url
+      const gain = this.audio.createGain()
+      this.audio.createMediaElementSource(el).connect(gain).connect(this.bus)
+      d = { el, url, gain, ready: waitFor(el, 'loadeddata') }
+    }
+    this.pool.set(id, d)
+    return d
+  }
+  stop() {
+    this.running = false
+    this.generation++
+    for (const { el } of this.pool.values())
+      if (el instanceof HTMLVideoElement) el.pause()
+  }
+  dispose() {
+    this.stop()
+    for (const d of this.pool.values()) this.release(d)
+    void this.audio.close()
+  }
+  release(d: Decoder) {
+    d.gain?.disconnect()
+    d.el.removeAttribute('src')
+    URL.revokeObjectURL(d.url)
+  }
+  async draw(p: Project, assets: Source[], f: number, play = false) {
+    const g = ++this.generation,
+      plan = resolveRenderPlan(p, f)
+    for (const [id, d] of this.pool)
+      if (!plan.some((l) => l.c.id === id) && d.el instanceof HTMLVideoElement)
+        d.el.pause()
+    await Promise.all(
+      plan.map(async ({ c, gain, sourceFrame }) => {
+        if (c.kind === 'title') return
+        const d = this.get(
+          c.id,
+          assets.find((a) => a.id === c.assetId)!,
+        )
+        await d.ready
+        const el = d.el
+        if (g !== this.generation || !(el instanceof HTMLVideoElement)) return
+        d.gain!.gain.value = gain
+        const time = seconds(sourceFrame)
+        if (
+          Math.abs(el.currentTime - time) >
+          (play && !el.paused ? 2 / 30 : 0.0001)
+        ) {
+          if (play && !el.paused) this.corrections++
+          el.currentTime = time
+          await waitFor(el, 'seeked')
+        } else if (el.seeking) await waitFor(el, 'seeked')
+        if (play && g === this.generation && el.paused) await el.play()
+      }),
+    )
+    if (g !== this.generation) return
+    const ctx = this.canvas.getContext('2d')!
+    ctx.fillStyle = 'black'
+    ctx.fillRect(0, 0, 1280, 720)
+    for (const { c, tr, visible, filter } of plan) {
+      if (!visible) continue
+      ctx.save()
+      ctx.filter = filter
+      ctx.translate(640 + tr.x, 360 + tr.y)
+      ctx.rotate((tr.rotation * Math.PI) / 180)
+      ctx.scale(tr.scale, tr.scale)
+      ctx.globalAlpha = tr.opacity
+      if (c.kind === 'title') {
+        const t = c.title
+        ctx.font = 'bold ' + t.fontSize + 'px system-ui'
+        ctx.textAlign = t.align
+        ctx.textBaseline = 'middle'
+        ctx.fillStyle = t.color
+        ctx.fillText(t.text, t.x - 640, t.y - 360)
+      } else {
+        const a = assets.find((a) => a.id === c.assetId)!,
+          w = a.width!,
+          h = a.height!,
+          s = Math.min(1280 / w, 720 / h)
+        ctx.drawImage(
+          this.pool.get(c.id)!.el,
+          (-w * s) / 2,
+          (-h * s) / 2,
+          w * s,
+          h * s,
+        )
+      }
+      ctx.restore()
+    }
+  }
+  async run(
+    p: Project,
+    assets: Source[],
+    start: number,
+    record: boolean,
+    tick: (f: number) => void,
+  ) {
+    this.stop()
+    this.running = true
+    this.corrections = 0
+    let finish: ReturnType<typeof capture> | undefined
+    try {
+      await this.audio.resume()
+      for (const [id, d] of this.pool)
+        if (!p.clips.some((c) => c.id === id)) {
+          this.release(d)
+          this.pool.delete(id)
+        }
+      if (record)
+        await Promise.all(
+          p.clips.map((c) =>
+            c.kind === 'media'
+              ? this.get(
+                  c.id,
+                  assets.find((a) => a.id === c.assetId)!,
+                ).ready
+              : undefined,
+          ),
+        )
+      await this.draw(p, assets, start)
+      if (!this.running) return
+      if (record) finish = capture(this.canvas, this.bus)
+      const begin = performance.now(),
+        total = duration(p)
+      let last = -1,
+        skipped = 0
+      while (this.running) {
+        const f = start + Math.floor((performance.now() - begin) * 0.03)
+        if (record && last >= 0 && f - last > 15)
+          throw Error('Export stalled. Close other tabs and retry.')
+        if (f >= total) break
+        if (last !== f) {
+          if (last >= 0) skipped += f - last - 1
+          last = f
+          tick(f)
+          await this.draw(p, assets, f, true)
+        }
+        await new Promise(requestAnimationFrame)
+      }
+      const elapsed = performance.now() - begin
+      if (finish && this.running) {
+        const blob = await finish()
+        finish = undefined
+        return { blob, elapsed, skipped, corrections: this.corrections }
+      }
+    } finally {
+      this.stop()
+      if (finish) await finish()
+    }
+  }
 }
