@@ -1,4 +1,6 @@
-﻿import { History } from '../history/History'
+﻿import { Repository } from '../repo/Repository'
+import { GitFork } from 'lucide-react'
+import { History } from '../history/History'
 import { checkout, type Revision } from '../persistence/store'
 import { composite } from '../agent/composite'
 import { generatePersonMask, correct } from '../roto/masks'
@@ -63,6 +65,7 @@ function Workspace({
   msg: string
   M: (m: string) => void
 }) {
+  const [repoOpen, openRepo] = useState(false)
   const [view, show] = useState<Revision>()
   function run(fn: () => Promise<Session>) {
     if (draft) return
@@ -311,6 +314,7 @@ function Workspace({
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (repoOpen) return
       if (
         (e.target as Element).closest('textarea,input,select,[contenteditable]')
       )
@@ -361,6 +365,9 @@ function Workspace({
             <option key={b.name}>{b.name}</option>
           ))}
         </select>
+        <button disabled={blocked} onClick={() => openRepo(true)}>
+          <GitFork /> Repository
+        </button>
         <button
           title="Undo"
           disabled={blocked || !rev.parents.length}
@@ -405,6 +412,20 @@ function Workspace({
           {mode === 'Recording' ? 'Cancel recording' : 'Export'}
         </button>
       </header>
+      {repoOpen && (
+        <Repository
+          s={s}
+          close={() => openRepo(false)}
+          update={(next) => {
+            set(next)
+            update({
+              id: '',
+              f: Math.min(f, Math.max(0, duration(next.rev.snapshot) - 1)),
+            })
+            M(next.branch.name + ' · ' + next.rev.label)
+          }}
+        />
+      )}
       <main>
         <aside
           onDragOver={(e) => e.preventDefault()}

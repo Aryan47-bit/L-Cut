@@ -1,0 +1,125 @@
+.repo {
+  width: min(800px, 94vw);
+  max-height: 88vh;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid #404654;
+  background: var(--panel);
+  color: inherit;
+  box-shadow: 0 24px 80px #0009;
+}
+.repo[open] {
+  display: flex;
+  flex-direction: column;
+}
+.repo::backdrop {
+  background: #060710b8;
+}
+.repoTop,
+.repo nav,
+.repoStatus,
+.repo .line,
+.repoRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.repoTop,
+.repo nav,
+.repoStatus {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--edge);
+}
+.repoTop {
+  background: var(--bg);
+}
+.repoTop strong {
+  letter-spacing: 0;
+  font-size: 16px;
+}
+.repo .spacer,
+.repo .line input,
+.repoRow span {
+  flex: 1;
+}
+.repo nav {
+  padding-block: 8px;
+}
+.repo nav button {
+  background: transparent;
+  border-color: transparent;
+}
+.repo nav button[aria-pressed='true'] {
+  background: #352d4e;
+  color: #d5c5ff;
+}
+.repoBody {
+  overflow: auto;
+  padding: 8px 22px 24px;
+  min-height: 280px;
+  overflow-wrap: anywhere;
+}
+.repo h3 {
+  font-size: 15px;
+  margin: 20px 0 10px;
+}
+.repo p {
+  line-height: 1.55;
+  margin: 8px 0 14px;
+}
+.repo input,
+.repo select {
+  background: var(--bg);
+  min-width: 0;
+  padding: 8px 10px;
+}
+.repo label {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.repo label input:not([type='checkbox']) {
+  width: 65%;
+}
+.repo label input[type='checkbox'] {
+  width: auto;
+  accent-color: var(--accent);
+}
+.repo button {
+  padding: 7px 10px;
+}
+.repo .line {
+  margin: 12px 0;
+}
+.repoRow {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.repoRow b {
+  flex: 1;
+}
+.repoRow input {
+  width: 150px;
+}
+.repo .request {
+  display: block;
+  padding: 0 16px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--bg);
+  margin: 12px 0;
+}
+.repo details {
+  margin: 12px 0;
+}
+.repo a,
+.repo summary {
+  color: var(--accent);
+}
+.repoStatus {
+  border-top: 1px solid var(--edge);
+  font-size: 12px;
+  color: #afb9cb;
+}
+.repoStatus[role='alert'] {
+  color: #ff8996;
+}

@@ -2,6 +2,7 @@ node_modules/
 dist/
 test-results/
 local-demo/
+.lcut/
 playwright-report/
 .env*
 !.env.example

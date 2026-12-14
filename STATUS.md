@@ -13,3 +13,14 @@ Encoded title partly occluded at 1.4, 5.8 and 10.2s. Zero reported timeline skip
 Silent stereo source and export. Synthetic 440 Hz test passed. Audible sync on real footage untested.
 Local-only results in local-demo/walk-review.mp4, walk-editor.png, person-masks.png and walk-export.png.
 Typecheck/build passed with nonblocking Vite directive and import warnings. No push or publication.
+
+## Shared repositories
+Repository dialog and private SQLite-backed server implemented. See README.md for setup and limits.
+Supports named commits, branch push/pull, invitations, editor/reviewer access, comments, approvals,
+protected main, stale-head checks, PR merge and media/mask transfer. No public deployment.
+Use Node 24 and npm run dev. Keep the same origin and owner profile. No account recovery.
+Typecheck, build, 11 unit tests and all 14 distinct Chrome tests passed across regression and targeted runs.
+npm run test:e2e -- --workers=1 passed 12 with optional person skipped before adding divergence test.
+npm run test:e2e -- person.spec.ts repository.spec.ts --workers=1 passed all 5 with LCUT_VIDEO.
+Separate temporary file-backed SQLite reopen and owner authentication passed. Local UI verified on 5173.
+Node labels SQLite experimental. Vite reports a future config-loader import warning. Current build passes.

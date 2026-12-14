@@ -10,6 +10,7 @@ import {
 export const uuid = () => crypto.randomUUID()
 export type Source = Asset & { blob: Blob; thumb?: string }
 export type Revision = {
+  pushedBy?: string
   cherryPickedFrom?: string
   patch?: Patch
   id: string
@@ -21,23 +22,32 @@ export type Revision = {
   label: string
   createdAt: string
 }
-export const db = new Dexie('l-cut') as Dexie & {
-  assets: Table<Source, string>
-  revisions: Table<Revision, string>
-  branches: Table<
-    { projectId: string; name: string; head: string; redo: string[] },
-    [string, string]
-  >
+export function workspaceStore(workspace: string) {
+  const db = new Dexie(workspace ? 'l-cut-' + workspace : 'l-cut') as Dexie & {
+    assets: Table<Source, string>
+    revisions: Table<Revision, string>
+    branches: Table<
+      { projectId: string; name: string; head: string; redo: string[] },
+      [string, string]
+    >
+  }
+  db.version(1).stores({
+    projects: 'id',
+    assets: 'id',
+    revisions: 'id,projectId',
+    branches: '[projectId+name]',
+    maskFrames: '[maskId+sourceFrame]',
+    maskCorrections: '[correctionId+sourceFrame]',
+    preferences: 'id',
+  })
+  return db
 }
-db.version(1).stores({
-  projects: 'id',
-  assets: 'id',
-  revisions: 'id,projectId',
-  branches: '[projectId+name]',
-  maskFrames: '[maskId+sourceFrame]',
-  maskCorrections: '[correctionId+sourceFrame]',
-  preferences: 'id',
-})
+const query =
+  typeof location === 'undefined'
+    ? ''
+    : new URLSearchParams(location.search).get('workspace') || ''
+export const workspace = /^[a-f0-9-]{36}$/.test(query) ? query : ''
+export const db = workspaceStore(workspace)
 export const revision = (
   snapshot: Project,
   parents: string[],
