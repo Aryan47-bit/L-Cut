@@ -60,9 +60,13 @@ import {
   revision,
   storeSource,
   uuid,
+  workspace,
+  clearWorkspace,
   type Session,
   type Source,
 } from '../persistence/store'
+import { address } from '../repo/client'
+import { seedDemoWorkspace } from '../demo/demo'
 import { Player } from '../media/player'
 import { probe } from '../media/source'
 import { Probe } from '../media/probe'
@@ -103,12 +107,28 @@ export function Editor() {
   const [session, set] = useState<Session>(),
     [msg, M] = useState('Opening local project…')
   useEffect(() => {
-    load()
-      .then((s) => {
+    let active = true
+    ;(async () => {
+      const s = await load()
+      if (!active) return
+      if (workspace === 'demo' && !s.assets.length && !s.rev.snapshot.clips.length) {
+        const seeded = await seedDemoWorkspace(s, (m) => active && M(m))
+        if (!active) return
+        set(seeded.session)
+        update({ id: seeded.primaryClipId, f: 0 })
+        M('Demo project ready · 4.5s subject & audio loaded')
+      } else {
         set(s)
-        M('Local storage · keep your originals')
-      })
-      .catch((e) => M(String(e)))
+        M(
+          workspace === 'demo'
+            ? 'Demo workspace · isolated from home project'
+            : 'Local storage · keep your originals',
+        )
+      }
+    })().catch((e) => M(String(e)))
+    return () => {
+      active = false
+    }
   }, [])
   return session ? (
     <Workspace s={session} set={set} msg={msg} M={M} />
@@ -385,10 +405,12 @@ function Workspace({
   const [leftCollapsed, setLeftCollapsed] = useState(false)
   const [rightCollapsed, setRightCollapsed] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  const [exportRes, setExportRes] = useState<'720p' | '1080p'>('720p')
   const monitorRef = useRef<HTMLElement>(null)
 
   function run(fn: () => Promise<Session>) {
     if (draft) return
+    if (player.current?.running) player.current.stop()
     void task('Updating history', async () => {
       const next = await fn()
       set(next)
@@ -659,6 +681,7 @@ function Workspace({
           record || curF >= total - 1 ? 0 : curF,
           record,
           (frame) => update({ f: frame }),
+          record ? { resolution: exportRes } : undefined,
         )
         if (result) {
           const { blob, elapsed, skipped, corrections } = result
@@ -799,6 +822,30 @@ function Workspace({
           >
             <GitFork /> Repository
           </button>
+          {workspace === 'demo' && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  await clearWorkspace('demo')
+                  location.assign(address('demo'))
+                }}
+                title="Reset demo project without affecting other projects"
+              >
+                <RotateCcw style={{ width: 12, height: 12 }} /> Reset demo
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                disabled={busy}
+                onClick={() => location.assign(address(''))}
+                title="Return to home workspace"
+              >
+                Exit demo
+              </button>
+            </>
+          )}
         </div>
 
         <div className="topbar-group">
@@ -862,6 +909,17 @@ function Workspace({
           >
             <Upload /> Import
           </button>
+          <select
+            aria-label="Export resolution"
+            title="Export resolution"
+            disabled={busy}
+            value={exportRes}
+            onChange={(e) => setExportRes(e.target.value as '720p' | '1080p')}
+            style={{ width: 76, fontFamily: 'var(--font-mono)', fontSize: 11 }}
+          >
+            <option value="720p">720p</option>
+            <option value="1080p">1080p</option>
+          </select>
           <button
             type="button"
             className="primary"
@@ -987,6 +1045,29 @@ function Workspace({
                     <span>Drop files or browse</span>
                     <span className="drop-sub">Video, audio, or image · max 30s</span>
                   </button>
+
+                  {workspace !== 'demo' && !userAssets.length && (
+                    <div className="demo-cta-card">
+                      <div className="sys-kv">
+                        <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+                          Instant sample workspace
+                        </span>
+                        <span>4.5s</span>
+                      </div>
+                      <p>
+                        Loads synthetic moving-subject footage, audio score, and baseline commit in an isolated demo workspace.
+                      </p>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => location.assign(address('demo'))}
+                      >
+                        <Sparkles style={{ width: 13, height: 13 }} />
+                        Try Demo Project
+                      </button>
+                    </div>
+                  )}
 
                   <div className="asset-list">
                     {userAssets.map((a) => (

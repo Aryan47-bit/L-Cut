@@ -1,17 +1,43 @@
 import { codec } from '../media/probe'
-export function capture(canvas: HTMLCanvasElement, bus: AudioNode) {
-  if (!codec || !canvas.captureStream) throw Error('Recording unsupported')
+
+export interface CaptureOptions {
+  mimeType?: string
+  videoBitsPerSecond?: number
+}
+
+export function capture(
+  canvas: HTMLCanvasElement,
+  bus: AudioNode,
+  options: CaptureOptions = {},
+) {
+  const mimeType = options.mimeType || codec
+  if (!mimeType || !canvas.captureStream) throw Error('Recording unsupported')
+  if (
+    window.MediaRecorder?.isTypeSupported &&
+    !window.MediaRecorder.isTypeSupported(mimeType)
+  ) {
+    throw Error(`Codec "${mimeType}" is not supported in this browser`)
+  }
   const dest = (bus.context as AudioContext).createMediaStreamDestination()
   const stream = canvas.captureStream(30)
-  stream.addTrack(dest.stream.getAudioTracks()[0])
+  for (const track of dest.stream.getAudioTracks()) stream.addTrack(track)
   const chunks: Blob[] = []
   function release() {
     stream.getTracks().forEach((t) => t.stop())
-    bus.disconnect(dest)
+    try {
+      bus.disconnect(dest)
+    } catch {
+      // Ignore if already disconnected
+    }
   }
   bus.connect(dest)
   try {
-    const recorder = new MediaRecorder(stream, { mimeType: codec })
+    const recorder = new MediaRecorder(stream, {
+      mimeType,
+      ...(options.videoBitsPerSecond
+        ? { videoBitsPerSecond: options.videoBitsPerSecond }
+        : {}),
+    })
     let failed = false
     const result = new Promise<Blob>((resolve) => {
       recorder.ondataavailable = (e) => {
@@ -22,7 +48,7 @@ export function capture(canvas: HTMLCanvasElement, bus: AudioNode) {
       }
       recorder.onstop = () => {
         release()
-        resolve(new Blob(chunks, { type: recorder.mimeType }))
+        resolve(new Blob(chunks, { type: recorder.mimeType || mimeType }))
       }
     })
     recorder.start()
@@ -37,6 +63,7 @@ export function capture(canvas: HTMLCanvasElement, bus: AudioNode) {
     throw e
   }
 }
+
 export function download(blob: Blob, name: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)

@@ -46,8 +46,14 @@ const query =
   typeof location === 'undefined'
     ? ''
     : new URLSearchParams(location.search).get('workspace') || ''
-export const workspace = /^[a-f0-9-]{36}$/.test(query) ? query : ''
+export const workspace = /^([a-f0-9-]{36}|demo)$/.test(query) ? query : ''
 export const db = workspaceStore(workspace)
+export async function clearWorkspace(name: string) {
+  if (!name) throw Error('Refusing to clear home workspace')
+  const target = workspaceStore(name)
+  target.close()
+  await target.delete()
+}
 export const revision = (
   snapshot: Project,
   parents: string[],

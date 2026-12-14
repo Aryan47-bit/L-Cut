@@ -1264,6 +1264,39 @@ details.sys-details .sys-details-body {
   color: var(--error);
 }
 
+.demo-cta-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel-2);
+  border: 1px solid rgba(167, 139, 250, 0.32);
+}
+
+.demo-prompt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.demo-prompt-chip {
+  height: auto;
+  min-height: 25px;
+  padding: 4px 8px;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--bg-panel-2);
+}
+
+.demo-prompt-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
 .agent-context-bar {
   display: flex;
   align-items: center;

@@ -14,7 +14,8 @@ import {
   Square,
 } from 'lucide-react'
 import { command, type Clip } from '../domain/editor'
-import { uuid, type Session, type Source } from '../persistence/store'
+import { uuid, workspace, type Session, type Source } from '../persistence/store'
+import { DEMO_PROMPTS } from '../demo/demo'
 import { flagship } from './composite'
 import { type Draft } from './planner'
 import {
@@ -273,6 +274,20 @@ export function Panel({
             <Sparkles style={{ width: 13, height: 13, color: 'var(--accent)' }} />
             Subject composite prompt
           </button>
+          {workspace === 'demo' && (
+            <div className="demo-prompt-list">
+              {DEMO_PROMPTS.map((p) => (
+                <button
+                  type="button"
+                  key={p}
+                  className="demo-prompt-chip"
+                  onClick={() => T(p)}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
           {canRevert && (
             <button
               type="button"

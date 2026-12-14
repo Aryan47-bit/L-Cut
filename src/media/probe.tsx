@@ -1,11 +1,18 @@
 import { useState } from 'react'
 import { Cpu } from 'lucide-react'
 
-export const codec = [
+const CANDIDATE_CODECS = [
   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-  'video/webm;codecs=vp8,opus',
   'video/webm;codecs=vp9,opus',
-].find((x) => window.MediaRecorder?.isTypeSupported(x))
+  'video/webm;codecs=vp8,opus',
+] as const
+
+export const supportedCodecs = () =>
+  CANDIDATE_CODECS.filter((x) => window.MediaRecorder?.isTypeSupported(x))
+
+export const codec = CANDIDATE_CODECS.find((x) =>
+  window.MediaRecorder?.isTypeSupported(x),
+)
 
 const video = document.createElement('video')
 

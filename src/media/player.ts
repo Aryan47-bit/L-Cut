@@ -4,13 +4,19 @@ import { duration, seconds, type Project } from '../domain/editor'
 import { resolveRenderPlan } from '../render/plan'
 import type { Source } from '../persistence/store'
 import { waitFor } from './source'
-import { capture } from '../export/capture'
+import { capture, type CaptureOptions } from '../export/capture'
+
+export interface ExportSettings extends CaptureOptions {
+  resolution?: '720p' | '1080p'
+}
+
 type Decoder = {
   el: HTMLVideoElement | HTMLImageElement
   gain?: GainNode
   url: string
   ready: Promise<void>
 }
+
 export class Player {
   masks = new MaskLayer()
   audio = new AudioContext()
@@ -19,9 +25,11 @@ export class Player {
   generation = 0
   running = false
   corrections = 0
+
   constructor(public canvas: HTMLCanvasElement) {
     this.bus.connect(this.audio.destination)
   }
+
   get(id: string, a: Source) {
     let d = this.pool.get(id)
     if (d) return d
@@ -42,22 +50,27 @@ export class Player {
     this.pool.set(id, d)
     return d
   }
+
   stop() {
     this.running = false
     this.generation++
     for (const { el } of this.pool.values())
       if (el instanceof HTMLVideoElement) el.pause()
   }
+
   dispose() {
     this.stop()
     for (const d of this.pool.values()) this.release(d)
+    this.pool.clear()
     void this.audio.close()
   }
+
   release(d: Decoder) {
     d.gain?.disconnect()
     d.el.removeAttribute('src')
     URL.revokeObjectURL(d.url)
   }
+
   async draw(p: Project, assets: Source[], f: number, play = false) {
     const g = ++this.generation,
       plan = resolveRenderPlan(p, f)
@@ -67,10 +80,9 @@ export class Player {
     await Promise.all(
       plan.map(async ({ c, gain, sourceFrame }) => {
         if (c.kind === 'title') return
-        const d = this.get(
-          c.id,
-          assets.find((a) => a.id === c.assetId)!,
-        )
+        const asset = assets.find((a) => a.id === c.assetId)
+        if (!asset) throw Error('Missing media asset ' + c.assetId)
+        const d = this.get(c.id, asset)
         await d.ready
         const el = d.el
         if (g !== this.generation || !(el instanceof HTMLVideoElement)) return
@@ -112,8 +124,9 @@ export class Player {
         ctx.fillStyle = t.color
         ctx.fillText(t.text, t.x - 640, t.y - 360)
       } else {
-        const a = assets.find((a) => a.id === c.assetId)!,
-          w = a.width!,
+        const a = assets.find((a) => a.id === c.assetId)
+        if (!a) throw Error('Missing media asset ' + c.assetId)
+        const w = a.width!,
           h = a.height!,
           s = Math.min(1280 / w, 720 / h)
         if (c.mask) {
@@ -142,17 +155,22 @@ export class Player {
       ctx.restore()
     }
   }
+
   async run(
     p: Project,
     assets: Source[],
     start: number,
     record: boolean,
     tick: (f: number) => void,
+    exportSettings: ExportSettings = {},
   ) {
     this.stop()
     this.running = true
     this.corrections = 0
     let finish: ReturnType<typeof capture> | undefined
+    let exportCanvas: HTMLCanvasElement | undefined
+    let exportCtx: CanvasRenderingContext2D | null = null
+
     try {
       await this.audio.resume()
       for (const [id, d] of this.pool)
@@ -162,14 +180,12 @@ export class Player {
         }
       if (record)
         await Promise.all(
-          p.clips.map((c) =>
-            c.kind === 'media'
-              ? this.get(
-                  c.id,
-                  assets.find((a) => a.id === c.assetId)!,
-                ).ready
-              : undefined,
-          ),
+          p.clips.map((c) => {
+            if (c.kind !== 'media') return undefined
+            const asset = assets.find((a) => a.id === c.assetId)
+            if (!asset) throw Error('Missing media asset ' + c.assetId)
+            return this.get(c.id, asset).ready
+          }),
         )
       if (record)
         for (const c of p.clips)
@@ -180,7 +196,23 @@ export class Player {
             }
       await this.draw(p, assets, start)
       if (!this.running) return
-      if (record) finish = capture(this.canvas, this.bus)
+
+      if (record) {
+        let captureTarget = this.canvas
+        if (exportSettings.resolution === '1080p') {
+          exportCanvas = document.createElement('canvas')
+          exportCanvas.width = 1920
+          exportCanvas.height = 1080
+          exportCtx = exportCanvas.getContext('2d')
+          exportCtx?.drawImage(this.canvas, 0, 0, 1920, 1080)
+          captureTarget = exportCanvas
+        }
+        finish = capture(captureTarget, this.bus, {
+          mimeType: exportSettings.mimeType,
+          videoBitsPerSecond: exportSettings.videoBitsPerSecond,
+        })
+      }
+
       const begin = performance.now(),
         total = duration(p)
       let last = -1,
@@ -195,6 +227,9 @@ export class Player {
           last = f
           tick(f)
           await this.draw(p, assets, f, true)
+          if (exportCtx) {
+            exportCtx.drawImage(this.canvas, 0, 0, 1920, 1080)
+          }
         }
         await new Promise(requestAnimationFrame)
       }
@@ -206,7 +241,11 @@ export class Player {
       }
     } finally {
       this.stop()
-      if (finish) await finish()
+      if (finish) await finish().catch(() => {})
+      if (exportCanvas) {
+        exportCanvas.width = 0
+        exportCanvas.height = 0
+      }
     }
   }
 }
