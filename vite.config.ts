@@ -1,4 +1,4 @@
-﻿import { defineConfig, loadEnv, type ViteDevServer, type PreviewServer } from 'vite'
+import { defineConfig, loadEnv, type ViteDevServer, type PreviewServer } from 'vite'
 import { repositoryApi } from './server/repository.mjs'
 import { agentHandler } from './server/agent.mjs'
 

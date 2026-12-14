@@ -147,11 +147,13 @@ export function Panel({
 
       if (result.draft) {
         review(result.draft, true)
-        onStatus(
-          result.source === 'llm'
-            ? `Draft ready via ${result.provider} (${result.model})`
-            : 'Offline draft ready for review',
-        )
+        if (!result.newAssets?.length) {
+          onStatus(
+            result.source === 'llm'
+              ? `Draft ready via ${result.provider} (${result.model})`
+              : 'Offline draft ready for review',
+          )
+        }
       }
     } catch (err) {
       if (controller.signal.aborted) {

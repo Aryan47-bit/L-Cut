@@ -1,4 +1,4 @@
-﻿import { propose, type Choices, type Mode, type Patch } from '../history/merge'
+import { propose, type Choices, type Mode, type Patch } from '../history/merge'
 import Dexie, { type Table } from 'dexie'
 import {
   initial,

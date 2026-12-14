@@ -51,18 +51,21 @@ function parseSecondsToken(raw?: string) {
 }
 
 export function extractBranchTarget(goal: string): string | undefined {
-  const m =
-    goal.match(
-      /\b(?:on|to|in)\s+(?:a\s+)?(?:new\s+)?branch(?:\s+named|\s+called)?\s+([a-zA-Z0-9_-]{1,40})\b/i,
-    ) ||
-    goal.match(
-      /\bcreate\s+(?:a\s+)?([a-zA-Z0-9_-]{1,40})\s+version\b.*\bnew\s+branch\b/i,
-    ) ||
-    goal.match(/\bbranch\s+([a-zA-Z0-9_-]{1,40})\b/i)
-  const candidate = m?.[1]?.trim()
-  if (!candidate || /^(a|an|the|new|this|that|without)$/i.test(candidate))
-    return undefined
-  return candidate
+  const stop = /^(a|an|the|new|this|that|without|with|and|or|from|to|on|in|for|of)$/i
+  const named = goal.match(
+    /\bbranch\s+(?:named|called)\s+([a-zA-Z0-9_-]{1,40})\b/i,
+  )
+  if (named?.[1] && !stop.test(named[1])) return named[1]
+
+  const styled = goal.match(
+    /\bcreate\s+(?:a\s+|an\s+)?([a-zA-Z0-9_-]{1,40})\s+version\b/i,
+  )
+  if (styled?.[1] && !stop.test(styled[1])) return styled[1]
+
+  const direct = goal.match(/\bbranch\s+([a-zA-Z0-9_-]{1,40})\b/i)
+  if (direct?.[1] && !stop.test(direct[1])) return direct[1]
+
+  return undefined
 }
 
 export function plan(

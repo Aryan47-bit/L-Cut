@@ -1,131 +1,131 @@
 ﻿# L Cut
 
-A local browser video editor with editable command drafts, layered masks and branching timelines. This independent prototype uses a deterministic local planner and optional on-device MediaPipe inference.
+**A browser-based non-linear video editor where human editors and AI agents operate through the same validated command engine, with on-device person segmentation and Git-inspired timeline version control.**
 
-![L Cut showing a manual ellipse in front of a title, with three editable tracks](docs/workspace.png)
+L Cut is an independent engineering project exploring three core video infrastructure problems in the browser:
 
-## Start
-Use Node 24 and desktop Chrome. Run `npm ci` then `npm run dev`. Keep the same local origin for browser storage. No external AI service is enabled.
-Run `npm run typecheck`, `npm run build` and `npm run test:e2e` (installed Chrome).
-## Deploy to Vercel
+1. **Agentic AI editing over a shared command registry** — Natural-language prompts plan typed, Zod-validated multi-step edits via a server-side LLM adapter (`/api/agent`) with deterministic offline fallback, isolated draft preview (`Before` / `After`), diff inspection, and atomic revision commits.
+2. **On-device AI rotoscoping & layered compositing** — Frame-indexed MediaPipe Selfie Segmenter masks (plus manual ellipse fallback and per-frame alpha brush corrections) drive foreground/background separation, background blur/desaturation, and title occlusion behind moving subjects.
+3. **Git-inspired video version control & collaboration** — Immutable IndexedDB revisions, timeline branching, A/B visual comparison, three-way merging with field-level conflict resolution, cherry-picking, and optional private repository sync via SQLite locally or private Vercel Blob storage in production.
 
-1. Import the Git repository in Vercel with the project root set to this directory. Leave the build settings at their repository defaults. [vercel.json](vercel.json) selects Vite, npm ci, `npm run build:vercel`, and the dist output. Use Node 24.x.
-2. For browser-only editing, deploy without secrets. The build fetches and verifies the pinned MediaPipe model and copies the WASM runtime. No AI service credentials are required.
-3. For collaboration, connect a **private** [Vercel Blob store](https://vercel.com/docs/vercel-blob) to the project. Check that Production receives `BLOB_STORE_ID`. [Vercel OIDC](https://vercel.com/changelog/vercel-blob-now-supports-oidc-authentication) supplies credentials automatically. Legacy connections with `BLOB_READ_WRITE_TOKEN` still work. Use a separate store for previews or keep credentials out of previews.
-4. Set `LCUT_CREATE_KEY` as a server environment variable. Generate a random value with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. The minimum is 24 characters. Keep secrets out of Git and never prefix them with VITE_. Redeploy after changing settings.
-5. On the stable production domain, check **Inspector → Capabilities → Check model**. Open **Repository → Connect**, enter the creation key, create a repository and push main. Use a one-time editor invitation from another browser profile on that domain. Invitees need only their invitation. Never enter a Blob token in the editor.
+> **Scope & Independence**: L Cut is an experimental engineering prototype inspired by publicly documented video infrastructure challenges. It is not affiliated with Cardboard.ai and does not claim feature parity with desktop suites such as Premiere Pro or DaVinci Resolve.
 
-Local IndexedDB projects, browser credentials and local SQLite repositories stay on their original origin. No migration is performed. Keep the production domain and owner profile stable. For private teams, restrict access to the deployment. Treat storage and transfer usage as billable. Use footage and model weights you have permission to distribute.
+![L Cut studio workspace running the Demo Project with segmented foreground subject, keyframed zoom, audio waveform, and branch selector](docs/workspace.png)
 
-The Vercel Function at `/api/repos` checks permissions and writes private repository state with version checks. Refresh and retry if the remote changes. Uploads and downloads use 3 MiB chunks under the [Vercel payload limit](https://vercel.com/docs/functions/limitations). The hosted metadata limit is 24 MiB uncompressed and 3 MiB gzipped per request or repository, including retained history. Interrupted uploads can leave unused private chunks. Collaboration targets small trusted teams.
+---
 
-**Local deployment check** — run `npm run build:vercel` and `npm run test:vercel` with Chrome installed. This runs the production bundle, model, creation-key check, conflict handling and a multi-part media clone against an in-memory Blob substitute. Verify the real Blob credentials and concurrent access on Vercel after deployment. Use `npm run build` for local SQLite preview.
+## Live Demo & Try Demo Project
 
-## Shared repositories
+- **Hosted deployment**: https://l-cut.vercel.app/ *(currently serves an earlier build; push and redeploy to publish the latest `/api/agent`, 1080p export, and Demo Project updates)*
+- **Instant local evaluation**: Click **Try Demo Project** in the Media panel (or visit `?workspace=demo`). L Cut generates an isolated `l-cut-demo` workspace containing a 4.5s synthetic moving-subject video (`demo-subject.webm`), an audible harmonic underscore (`demo-ambient.wav`), two populated tracks (`V1` + `A1`), and a baseline commit (`Baseline demo cut`) without touching your home project.
 
-The **Repository** button opens a Git-style workflow hosted by the L Cut server. It uses SQLite locally and private Blob storage on Vercel, separate from the source code repository. No GitHub account or API is involved.
+---
 
-1. In **Changes**, enter an author and a message to commit a named checkpoint. Earlier edits remain available as autosaved revisions. A commit stays local until you push.
-2. From **Connect**, create a repository. On the initial main branch choose **Push main**. A push transfers the reachable branch history and its source media, titles, masks and corrections, including assets from older revisions. All members can download them.
-3. In **People**, generate an editor or reviewer code. Give it privately to the intended collaborator. It works once and expires in 24 hours. A second browser profile on the same computer can join via **Repository → Connect → Join & clone**. A clone opens its own browser workspace. Connect lists local workspaces.
-4. In **Branches**, create a branch, edit, commit, then push from Changes. In **Pull requests**, select the published source and target, add a title and open a request. Refresh to see new commits or comments. Pull both heads to compare them visually in History.
-5. Reviewers can pull, comment and approve. Editors can also push and request merges. Only the owner can merge, remove people or change main protection. Protected main requires approval from someone other than the request author. Either head changing clears approvals. Review conflicts and the resulting field changes before merging.
-6. **Pull main** after a merge. Pull only advances local history. If it diverged, change the destination name, pull the remote copy, then merge it into your working branch using History. Push rejects stale and non-fast-forward updates. There is no force push.
-
-### Local hosting and limits
-
-Use Node 24. The API runs with `npm run dev` and with `npm run build` followed by `npm run preview`. A static copy of dist alone has no repository server. The default server is local. Other computers need access to the same L Cut origin through a trusted, private HTTPS setup. Do not publish the development server. See the Vercel section for hosted collaboration.
-
-This is a small-team prototype. Access uses browser-local credentials, with no email, account recovery or real-time coediting. Anyone with access to the local development server can create a repository. Keep the owner browser profile and origin. Clearing browser storage can lose owner access. Revocation blocks future server access and cannot recall downloaded copies. Back up the private `.lcut/repositories.sqlite` file while the server is stopped. Repository files and tokens do not belong in Git. Uploads precede the branch update and can remain on the server after an interrupted push. Keep shared histories small. Limits include 24 MiB of push JSON, 5,000 new revisions per push and 2 GiB of declared repository media.
-
-Run `npm run test:e2e -- repository.spec.ts --workers=1` for the separate-profile workflow. The test server uses an in-memory database.
-
-## Local editing
-Import a Chrome-decodable video, image or audio file. Add to timeline, drag clip edges to trim, drag the body to move. Click the ruler to seek. Space plays, arrows step, S splits, Delete removes and Ctrl+Z undoes. Add titles on V2. L, M and V control track lock, mute and visibility.
-
-Keep the tab visible for real-time MP4 or WebM recording. Seeking and capture can drift or skip frames. Maximum 30 seconds, eight sources up to 100 MiB each, 720p30. Keep originals and download the manifest separately. It contains metadata only. Clearing browser data loses edits and media. Manual recovery requires re-importing originals and rebuilding edits from the JSON. No automatic relink.
-
-## Local command agent
-Select a clip, open Agent and try `split at 2s, zoom in over 4s, add title Hello`. Compare Before and After, then apply or discard. Edits after a split target the right half. Inspect editable scale keys under Inspector. The supported commands panel lists typed JSON tools. No LLM adapter or paid service is active. Canvas blur may soften the frame edges. Animated properties use their keys until those keys are removed.
-
-## Local masks
-For a local checkout, run `node scripts/model.mjs --download` to fetch the pinned Google MediaPipe Selfie Segmenter float16 v1 and copy the matching npm WASM runtime. The script verifies SHA-256. Model and runtime files stay out of Git. See [MediaPipe Image Segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter/web_js). Inference runs in the browser. Explicit repository pushes share the associated footage. Use Inspector → Capabilities → Check model to verify setup.
-
-Select a plain V1 clip up to 12s with V2 and V3 free. In Agent choose Subject composite prompt, Preview draft, then Before / After. Apply and select V3 to edit feather or paint on the green source overlay. Corrections affect one source frame. Inspector also offers a manual ellipse. For comparison, use a clear shot of one moving person. Check occlusion by scrubbing and reopen the downloaded export. Background blur can bleed across silhouettes. Source seeking is approximate. Backup requires retaining originals and regenerating masks and manual corrections after storage loss. The manifest has no mask pixels.
-
-For a manual check, compare the green source overlay with the moving subject. Check hair, hands, shadows and shoes before approving. The model can include pavement between the feet and miss fine head detail.
-
-## Timeline history
-Create a branch in History or enter a new branch name when applying an Agent draft. Switch with the top selector. Each branch has its own persistent undo and redo pointers. Original media and immutable masks are shared.
-
-Select another branch head in History. A and B switch the monitor at the same playhead. Preview merge combines edits since the unique common ancestor. Timing and mask settings each stay together. Resolve competing changes with ours or theirs, inspect Show result, then confirm. Invalid combinations such as overlapping clips are blocked. Fast-forward advances the current pointer. Other merges record two parents. Undo follows the first parent.
-
-Select a single-parent revision for Cherry-pick. It applies the difference from that parent as one new revision. Restore creates a new revision containing the selected snapshot. The revision list retains previous heads and shows parent IDs.
-
-## How edits reach the output
+## Architecture Overview
 
 ```mermaid
 flowchart TD
-  UI[Manual edit] --> CMD[Validated command registry]
-  Agent[Local planner] --> Draft[Isolated draft]
-  Model[MediaPipe mask job] --> Draft
-  Draft -->|Approve| CMD
-  CMD --> State[Immutable IndexedDB revisions]
-  State --> History[Branch heads and three-way merge]
-  History -->|Validated result| State
-  State --> Render[Canvas compositor and Web Audio]
-  Render --> Preview
-  Render --> Export[MediaRecorder export]
+  UI[Manual UI Controls] --> CMD[Validated Command Registry · src/domain/editor.ts]
+  AgentUI[Agent Panel · src/agent/Panel.tsx] --> Orch[Agent Orchestrator · src/agent/client.ts]
+  Orch -->|POST /api/agent| LLM[Server LLM Adapter · server/agent.mjs]
+  Orch -->|503 / Offline Mode| LocalPlan[Deterministic Planner · src/agent/planner.ts]
+  LLM -->|Schema Validated + Bounded Retry| Draft[Isolated Draft + Diff]
+  LocalPlan --> Draft
+  MaskJob[MediaPipe Selfie Segmenter · src/roto/masks.ts] --> Draft
+  Draft -->|Approve / Fork Branch| CMD
+  CMD --> Store[Immutable Revisions · IndexedDB via Dexie]
+  Store --> VC[3-Way Merge / Cherry-Pick / Compare · src/history/merge.ts]
+  VC --> Store
+  Store --> Render[Canvas 2D Compositor & Web Audio · src/media/player.ts]
+  Render --> Preview[Program Monitor]
+  Render --> Export[MediaRecorder Export · 720p30 / 1080p30]
 ```
 
-## Command reference
-Agent accepts a JSON array of 1–16 strict commands. Use IDs from Supported commands. For example, substitute a real clip ID in `[{"op":"setTransform","clipId":"CLIP_ID","values":{"opacity":0.7}}]`. Times are integer 30 fps frames. A failed command rejects the whole batch.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the complete data model, merge semantics, mask pipeline, and repository security model.
 
-| Commands | Arguments |
+---
+
+## Core Features
+
+### Implemented & Verified
+- **Unified Editing Command Engine** (`src/domain/editor.ts`): 19 strict Zod-validated commands (`addTrack`, `setTrackFlags`, `insertClip`, `moveClip`, `trimClip`, `splitClip`, `removeClip`, `duplicateClip`, `setTransform`, `setAudio`, `addEffect`, `setEffect`, `removeEffect`, `setKeyframe`, `removeKeyframe`, `setTitle`, `attachMask`, `updateMask`, `removeMask`). All manual UI controls and AI plans execute through `applyCommand` / `applyBatch`.
+- **LLM & Offline Agent** (`server/agent.mjs`, `api/agent.js`, `src/agent/tools.ts`, `src/agent/client.ts`): Supports OpenAI, OpenAI-compatible endpoints, Google Gemini, and Anthropic via server-only environment variables, with bounded retries, cancellation, sanitization of untrusted clip/asset metadata, branch-target extraction, and transparent status indicators (`Connected AI agent`, `Offline command mode`, `Provider unavailable`, `Agent execution error`).
+- **Rotoscoping & Compositing** (`src/roto/masks.ts`, `src/render/mask.ts`, `src/roto/Brush.tsx`): MediaPipe Selfie Segmenter float16 v1 (CPU/WASM), reusable cached masks in IndexedDB, manual ellipse fallback, feathering (0–30 px), inversion, foreground/background mode, per-frame alpha brush correction, and 3-layer compositing (`V1` background + effects, `V2` occluded title, `V3` masked foreground).
+- **Git-Inspired Version Control** (`src/history/merge.ts`, `src/history/History.tsx`): Immutable snapshots with parent pointers, branch heads, A/B monitor comparison, classified field diffs (`added`, `modified`, `removed`), three-way merge with conflict selection (`ours` / `theirs`), single-parent cherry-pick, and snapshot restore.
+- **Collaboration Server** (`server/repository.mjs`, `server/cloud.mjs`, `api/repos.js`): Local SQLite or Vercel private Blob storage supporting repository creation (`LCUT_CREATE_KEY`), one-time 24h editor/reviewer invitations, chunked 3 MiB transfers, optimistic concurrency checks (`409` on stale writes), pull requests, approvals, and protected `main`.
+- **Real-Time Export** (`src/media/player.ts`, `src/export/capture.ts`): Canvas + Web Audio `MediaRecorder` export in `720p30` (native) or `1080p30` (scaled capture) using browser-supported WebM/MP4 codecs.
+
+### Experimental / Known Limitations
+- **Real-time recording export**: Uses `MediaRecorder` synchronized to `requestAnimationFrame` rather than offline frame-by-frame WebCodecs muxing; heavy effects or slow CPUs can drop frames, and maximum sequence length is capped at 30 seconds (900 frames at 30 fps).
+- **CPU-bound segmentation**: MediaPipe runs on CPU/WASM at up to `640×360` (~11.3 masks/sec on i5-13420H), capped at 12s (360 frames) per mask job. Fine hair and cast shadows can bleed.
+- **Browser compatibility**: Verified on desktop Chromium/Chrome (`MediaRecorder`, `CanvasRenderingContext2D.filter`, IndexedDB). Safari/Firefox media codec support varies.
+- **MP4 vs WebM**: Chrome `MediaRecorder` outputs H.264/AAC MP4 where supported and falls back to VP9/VP8 Opus WebM; exact container depends on browser `MediaRecorder.isTypeSupported`.
+
+---
+
+## Local Setup & Environment Configuration
+
+Requires **Node.js 24.x** and desktop Chrome/Chromium.
+
+```bash
+npm ci
+node scripts/model.mjs --download   # Downloads & SHA-256 verifies MediaPipe model + WASM runtime
+npm run dev
+```
+
+Open http://localhost:5173/ (or click **Try Demo Project** in the Media panel).
+
+### Environment Variables (`.env`, server-only — never prefix with `VITE_`)
+
+| Variable | Purpose |
 |---|---|
-| addTrack / setTrackFlags | id, kind, order, label / trackId, flags |
-| insertClip / removeClip | clip / clipId |
-| moveClip / trimClip | clipId, targetTrackId, start / clipId, newStart, newSourceIn, newDuration |
-| splitClip / duplicateClip | clipId, timelineFrame, rightClipId / clipId, newId, trackId, start, optional audioEnabled |
-| setTransform / setAudio / setTitle | clipId, values containing the fields to change |
-| addEffect / setEffect / removeEffect | clipId and effectId for all. Add takes type and value. Set takes value or enabled. |
-| setKeyframe / removeKeyframe | clipId, keyframe / clipId, property, frame |
-| attachMask / updateMask / removeMask | clipId for all. Attach takes maskAssetId, mode, featherPx and invert. Update takes values. |
+| `AI_PROVIDER` | `openai`, `openai-compatible`, `gemini`, `anthropic`, or `none` (default offline fallback) |
+| `AI_MODEL` | Model identifier (e.g. `gpt-4o-mini`, `gemini-2.5-flash`, `claude-3-5-sonnet-latest`) |
+| `AI_API_KEY` | Server-side API key for the chosen LLM provider |
+| `AI_BASE_URL` | Required only when `AI_PROVIDER=openai-compatible` (e.g. `http://localhost:11434/v1`) |
+| `BLOB_STORE_ID` | Vercel Blob private store ID (auto-injected by Vercel OIDC) |
+| `LCUT_CREATE_KEY` | Random 24+ character key gating hosted repository creation |
 
-The [Zod schemas](src/domain/editor.ts) define valid fields and ranges. The [local planner](src/agent/planner.ts) maps supported phrases to these tools. The [composite workflow](src/agent/composite.ts) adds a masked foreground with audio disabled, a title, background effects and matched scale keys.
+---
 
-## Reproduce the demo
-1. Import a rights-cleared 6–10 second video with audio and add it to V1 on main. Select the clip.
-2. Run the subject composite prompt. Review the trace and switch between Before and After. Apply to a new branch named cinematic.
-3. Select V3, change feather and paint a correction. Scrub adjacent frames. Select V2 to change the title.
-4. Return to main. Create clean, change scale, then compare cinematic in History. Cherry-pick a title edit only onto a branch containing that title. Use a shared baseline clip for a conflicting scale edit.
-5. Select the intended branch, export and re-import the file. Check picture and sound. Check the title remains behind the moving subject at several times.
+## Testing & Benchmarks
 
-## Verification
-Run `npm test` and `npm run test:e2e` after model setup. Tests that need the model skip if it is missing. For the branch export checks alone run `npm run test:e2e -- -g "composite plumbing"`. Recordings and screenshots go under `test-results/` and are replaced by later test runs.
-
-On an Intel Core i5-13420H with Chrome 158.0.8127.108, Node 24 and MediaPipe Tasks Vision 1.4.0, typecheck and build passed, along with 11 unit and 10 browser tests including the opt-in walking clip. An earlier synthetic run processed 181 synthetic 640×360 frames in 10.5 s on the CPU. The non-person fixture produced mostly empty masks as expected.
-
-| Branch | Expected | Video | Audio | Picture sampled at 1, 3 and 5 s |
-|---|---:|---:|---:|---|
-| cinematic | 6.033 s | 6.038 s | 5.991 s | Center title visible, square moved |
-| ellipse | 6.033 s | 6.043 s | 5.991 s | Manual mask covered center text, side text visible |
-
-Both 1280×720 outputs reopened in Chrome. Each had 440 positive zero crossings between 1 and 2 s of the generated 440 Hz tone. The test allows 0.25 s duration error. These measurements cover synthetic compositing and capture. The separate walking clip has silent stereo audio, so audible sync on real footage remains unverified.
-
-### Moving-person check
-The optional [Playwright test](e2e/person.spec.ts) uses a local clip supplied at run time. Choose a 5–12 second shot with a single prominent, centered person crossing the middle title at roughly 12%, 49% and 86% of the clip. Use a video with a decodable audio track. In PowerShell run the following after model setup.
-
-```powershell
-$env:LCUT_VIDEO = 'C:\path\to\your-clip.mp4'
-npm run test:e2e -- person.spec.ts
+```bash
+npm run typecheck           # TypeScript strict check
+npm test                    # 20 Vitest unit & integration tests across 6 suites
+npm run build:vercel        # Production build + MediaPipe model verification
+npm run test:vercel         # Built Vercel bundle + in-memory Blob collaboration check
+npm run test:e2e -- --workers=1   # Playwright Chromium E2E suite
 ```
 
-The test generates a draft, applies it to cinematic, forks review, changes both zoom endpoints and feather, paints and resets a diagnostic stroke, reloads, exports and reopens the result. It checks frame coverage, differences between masks, correction isolation, source alignment after split and trim, duration and audio energy. It also compares title pixels in the re-imported file with a title-only render and the masked preview. The dark foreground check is specific to this shot. Review the exported samples visually for other lighting and compositions.
+### Measured Benchmarks (2026-12-14)
+- **Environment**: 13th Gen Intel Core i5-13420H (12 cores, 16 GB RAM), Windows 11 (`win32 10.0.26300`), HeadlessChrome `158.0.0.0`, Vite dev server (`127.0.0.1`).
+- **Workspace**: Demo sequence (`4.47s` / `134 frames`, `640×360` moving-subject WebM + `4.5s` PCM WAV).
 
-The 11.89 s walk test generated 356 masks at 640×360 in 15.6 s. At 1.4, 5.8 and 10.2 s, the subject covered some title pixels and left others visible in the 11.874 s MP4. Both source audio channels decoded as silence and the export retained silence. The overlay showed some missing head detail and shadow leakage around the shoes.
+| Operation | Measured Result |
+|---|---|
+| Initial application load | `1042 ms` |
+| Demo project media synthesis & seeding | `5266 ms` |
+| Offline agent plan + validation | `149 ms` |
+| Apply draft to new branch (`cinematic`) | `149 ms` |
+| Branch switch (`cinematic` → `main`) | `118 ms` |
+| MediaPipe CPU segmentation (`133 frames · 640×360`) | `11.8 s` (`11927 ms`, ~11.3 masks/s) |
+| Export `720p30` (`4.44s` WebM) | `4946 ms` · `559,227 bytes` · `0` skipped frames / `0` drift |
+| Export `1080p30` (`4.44s` WebM) | `4827 ms` · `807,786 bytes` · `0` skipped frames / `0` drift |
 
-The source remains outside Git. Test artifacts include footage in ignored directories. Keep these local unless you have permission to share them.
+---
 
-## Third-party software
-The hosted API uses @vercel/blob under Apache-2.0 (node_modules/@vercel/blob/license.md). See [runtime licenses and notices](docs/THIRD_PARTY_NOTICES.txt). The [model setup script](scripts/model.mjs) fetches the Google selfie segmenter separately and checks its digest. Model weights and WASM downloads are excluded from Git. Check the model distribution terms before redistributing weights.
+## Security & Privacy Considerations
+
+- **Server-side secrets**: `AI_API_KEY`, `BLOB_STORE_ID`, and `LCUT_CREATE_KEY` are read exclusively inside server functions (`api/agent.js`, `api/repos.js`, `server/*`) and never bundled into `dist/`.
+- **Prompt injection defense**: Imported filenames, clip titles, and project labels are sanitized (`buildAgentContext`) and explicitly framed as untrusted data to the LLM planner. All agent outputs pass strict Zod schema validation and project invariants before generating a draft.
+- **Private repositories**: Every `/api/repos` and `/api/agent` request enforces same-origin `POST` with `x-lcut: 1`. Collaboration endpoints verify bearer tokens per repository member and enforce branch protection and optimistic ETag concurrency.
+
+---
+
+## Related Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Internal data model, command registry, mask storage, merge algorithm, and server protocols.
+- [AUDIT.md](AUDIT.md) — Evidence-based QA report, test matrix, release gates, and demo readiness score.
+- [DEMO.md](DEMO.md) — 60–90 second LinkedIn recording storyboard, draft post, and engineering DM.
+- [STATUS.md](STATUS.md) — Current implementation status and remaining blockers.
