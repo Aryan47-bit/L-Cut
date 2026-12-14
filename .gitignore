@@ -1,0 +1,12 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env*
+!.env.example
+public/models/
+*.webm
+*.mp4
+*.wav
+*.mov
+*.mp3
