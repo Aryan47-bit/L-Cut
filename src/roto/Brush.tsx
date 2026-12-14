@@ -1,6 +1,8 @@
 ﻿import { useEffect, useRef, useState } from 'react'
+import { Plus, Minus, RotateCcw } from 'lucide-react'
 import { alphaCanvas, readMask, type Mask } from './masks'
 import { waitFor } from '../media/source'
+
 export function Brush({
   m,
   f,
@@ -17,6 +19,7 @@ export function Brush({
     [add, A] = useState(true),
     [ready, S] = useState(false),
     [error, E] = useState('')
+
   useEffect(() => {
     const c = ref.current!,
       url = URL.createObjectURL(blob),
@@ -47,6 +50,7 @@ export function Brush({
       URL.revokeObjectURL(url)
     }
   }, [blob, m, f])
+
   function paint(e: React.PointerEvent<HTMLCanvasElement>) {
     const canvas = e.currentTarget
     if (!ready || !canvas.hasPointerCapture(e.pointerId)) return
@@ -70,23 +74,19 @@ export function Brush({
     ctx.beginPath()
     ctx.moveTo(x, y)
   }
+
   return (
-    <>
-      <p>
-        Source frame {f} · raw alpha {error}
-      </p>
-      <div style={{ position: 'relative' }}>
-        <canvas ref={ref} style={{ display: 'block' }} />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 4 }}>
+      <div className="sys-kv">
+        <span>Frame correction</span>
+        <span>src #{f}</span>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="brush-stage">
+        <canvas ref={ref} />
         <canvas
           aria-label="Mask brush"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            opacity: 0.55,
-            background: 'transparent',
-            touchAction: 'none',
-            cursor: 'crosshair',
-          }}
+          className="brush-overlay"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId)
             paint(e)
@@ -104,25 +104,33 @@ export function Brush({
           }}
         />
       </div>
-      <label>
-        Radius {radius}px
+      <label className="insp-row">
+        <span className="insp-label">Radius {radius}px</span>
         <input
           type="range"
           min="1"
           max="80"
+          style={{ flex: 1, maxWidth: 152 }}
           value={radius}
           onChange={(e) => R(+e.target.value)}
         />
       </label>
-      <button aria-pressed={add} onClick={() => A(true)}>
-        Add
-      </button>
-      <button aria-pressed={!add} onClick={() => A(false)}>
-        Subtract
-      </button>
-      <button disabled={!ready} onClick={() => save()}>
-        Reset frame
-      </button>
-    </>
+      <div className="insp-actions-row">
+        <button type="button" aria-pressed={add} onClick={() => A(true)}>
+          <Plus /> Add
+        </button>
+        <button type="button" aria-pressed={!add} onClick={() => A(false)}>
+          <Minus /> Subtract
+        </button>
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={() => save()}
+          title="Reset frame correction"
+        >
+          <RotateCcw /> Reset frame
+        </button>
+      </div>
+    </div>
   )
 }

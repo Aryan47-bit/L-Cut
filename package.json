@@ -16,6 +16,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/geist-sans": "^5.3.1",
     "@mediapipe/tasks-vision": "1.4.0",
     "@vercel/blob": "2.9.0",
     "dexie": "^4.4.7",

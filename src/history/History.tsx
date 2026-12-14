@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { GitBranch, GitMerge, GitCommitHorizontal } from 'lucide-react'
 import {
   db,
   checkout,
@@ -7,17 +8,21 @@ import {
   type Revision,
 } from '../persistence/store'
 import { propose, diff, type Mode, type Choices, type Change } from './merge'
+
 const short = (id: string) => id.slice(0, 8)
 const display = (v: unknown) => (v === undefined ? 'absent' : JSON.stringify(v))
+
 function Row({ row }: { row: Change }) {
   return (
-    <p>
+    <div className="diff-row">
       <b>{row.path}</b>
       <br />
-      {display(row.before)} → {display(row.after)}
-    </p>
+      <span className="diff-before">{display(row.before)}</span> →{' '}
+      <span className="diff-after">{display(row.after)}</span>
+    </div>
   )
 }
+
 export function History({
   s,
   run,
@@ -38,6 +43,7 @@ export function History({
     [mode, M] = useState<Mode>(),
     [choices, C] = useState<Choices>({}),
     [error, E] = useState('')
+
   useEffect(() => {
     db.revisions
       .where('projectId')
@@ -46,7 +52,9 @@ export function History({
       .then((rows) => H(rows.reverse()))
       .catch((e) => E(String(e)))
   }, [s.rev.projectId])
+
   const selected = all.find((r) => r.id === target)
+
   function choose(id: string, branch = '') {
     T(id)
     B(branch)
@@ -54,11 +62,13 @@ export function History({
     C({})
     show()
   }
+
   function begin(mode?: Mode) {
     M(mode)
     C({})
     show()
   }
+
   let proposal: ReturnType<typeof propose> | undefined,
     problem = error
   if (selected && mode)
@@ -67,12 +77,15 @@ export function History({
     } catch (e) {
       problem = String(e)
     }
+
   const rows =
     proposal?.changes ??
     (selected ? diff(s.rev.snapshot, selected.snapshot) : [])
+
   return (
     <fieldset className="history" disabled={busy}>
       <form
+        className="history-form"
         onSubmit={(e) => {
           e.preventDefault()
           run(() => checkout(s, name, true))
@@ -87,66 +100,100 @@ export function History({
         />
         <button disabled={!name}>Create branch</button>
       </form>
-      <h4>Branch heads</h4>
-      {s.refs.map((b) => (
-        <button
-          key={b.name}
-          disabled={b.name === s.branch.name}
-          aria-pressed={source === b.name}
-          onClick={() => choose(b.head, b.name)}
-        >
-          {b.name} · {short(b.head)}
-        </button>
-      ))}
-      {problem && <p role="alert">{problem}</p>}
-      {selected && (
-        <>
-          <h4>
-            {s.branch.name} → {source || short(selected.id)} · {rows.length}{' '}
-            changes
-          </h4>
-          <button aria-pressed={!view} onClick={() => show()}>
-            A · Current
-          </button>
+
+      <span className="history-section-title">Branch heads</span>
+      <div className="branch-list">
+        {s.refs.map((b) => (
           <button
-            aria-pressed={view?.id === target}
-            onClick={() => show(selected)}
+            key={b.name}
+            type="button"
+            className={
+              'branch-chip' + (b.name === s.branch.name ? ' is-current' : '')
+            }
+            disabled={b.name === s.branch.name}
+            aria-pressed={source === b.name}
+            onClick={() => choose(b.head, b.name)}
           >
-            B · Incoming
+            <GitBranch style={{ width: 11, height: 11 }} />
+            {b.name} · {short(b.head)}
           </button>
+        ))}
+      </div>
+
+      {problem && <p role="alert">{problem}</p>}
+
+      {selected && (
+        <div className="compare-card">
+          <div className="sys-kv">
+            <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+              {s.branch.name} → {source || short(selected.id)}
+            </span>
+            <span>{rows.length} changes</span>
+          </div>
+
+          <div className="agent-compare-tabs">
+            <button
+              type="button"
+              aria-pressed={!view}
+              onClick={() => show()}
+            >
+              A · Current
+            </button>
+            <button
+              type="button"
+              aria-pressed={view?.id === target}
+              onClick={() => show(selected)}
+            >
+              B · Incoming
+            </button>
+          </div>
+
           {!mode ? (
-            <div>
+            <div className="insp-actions-row">
               {source && (
-                <button onClick={() => begin('merge')}>Preview merge</button>
+                <button type="button" onClick={() => begin('merge')}>
+                  <GitMerge style={{ width: 12, height: 12 }} /> Preview merge
+                </button>
               )}
               {selected.parents.length === 1 && (
-                <button onClick={() => begin('pick')}>Cherry-pick</button>
+                <button type="button" onClick={() => begin('pick')}>
+                  Cherry-pick
+                </button>
               )}
-              <button onClick={() => begin('restore')}>Restore</button>
+              <button type="button" onClick={() => begin('restore')}>
+                Restore
+              </button>
             </div>
           ) : (
             <>
               {proposal?.conflicts.map((row) => (
-                <div key={row.path}>
+                <div
+                  key={row.path}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 5 }}
+                >
                   <Row row={row} />
-                  {(['ours', 'theirs'] as const).map((v) => (
-                    <button
-                      key={v}
-                      aria-pressed={choices[row.path] === v}
-                      onClick={() => {
-                        show()
-                        C({ ...choices, [row.path]: v })
-                      }}
-                    >
-                      {v}
-                    </button>
-                  ))}
+                  <div className="insp-actions-row">
+                    {(['ours', 'theirs'] as const).map((v) => (
+                      <button
+                        type="button"
+                        key={v}
+                        aria-pressed={choices[row.path] === v}
+                        onClick={() => {
+                          show()
+                          C({ ...choices, [row.path]: v })
+                        }}
+                      >
+                        {v}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))}
               {proposal?.error && <p role="alert">{proposal.error}</p>}
               {proposal && !proposal.error && (
-                <>
+                <div className="insp-actions-row">
                   <button
+                    type="button"
                     onClick={() =>
                       show({
                         ...selected,
@@ -158,6 +205,7 @@ export function History({
                     Show result
                   </button>
                   <button
+                    type="button"
                     className="primary"
                     onClick={() =>
                       run(() =>
@@ -173,35 +221,55 @@ export function History({
                   >
                     Confirm {proposal.fast ? 'fast-forward' : mode}
                   </button>
-                </>
+                </div>
               )}
-              <button onClick={() => begin()}>Cancel</button>
+              <button type="button" onClick={() => begin()}>
+                Cancel
+              </button>
             </>
           )}
-          <details open={rows.length <= 4}>
-            <summary>Changed fields</summary>
-            {rows.map((row) => (
-              <Row key={row.path} row={row} />
-            ))}
+
+          <details className="sys-details" open={rows.length <= 4}>
+            <summary>
+              <span>Changed fields</span>
+              <span className="panel-meta">{rows.length}</span>
+            </summary>
+            <div className="sys-details-body">
+              {rows.map((row) => (
+                <Row key={row.path} row={row} />
+              ))}
+            </div>
           </details>
-        </>
+        </div>
       )}
-      <h4>Revisions · parents</h4>
-      {all.map((r) => (
-        <button
-          className="revision"
-          key={r.id}
-          aria-pressed={r.id === target}
-          onClick={() => choose(r.id)}
-        >
-          {r.label} · {r.author}
-          <br />
-          <small>
-            {short(r.id)} ← {r.parents.map(short).join(' + ') || 'root'}{' '}
-            {r.cherryPickedFrom && ' · picked ' + short(r.cherryPickedFrom)}
-          </small>
-        </button>
-      ))}
+
+      <span
+        className="history-section-title"
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+      >
+        <GitCommitHorizontal style={{ width: 12, height: 12 }} />
+        Revisions · parents
+      </span>
+
+      <div className="rev-graph">
+        {all.map((r) => (
+          <button
+            type="button"
+            className={'revision' + (r.id === s.rev.id ? ' is-head' : '')}
+            key={r.id}
+            aria-pressed={r.id === target}
+            onClick={() => choose(r.id)}
+          >
+            <span className="rev-top">
+              {r.label} · {r.author}
+            </span>
+            <span className="rev-meta">
+              {short(r.id)} ← {r.parents.map(short).join(' + ') || 'root'}
+              {r.cherryPickedFrom && ' · picked ' + short(r.cherryPickedFrom)}
+            </span>
+          </button>
+        ))}
+      </div>
     </fieldset>
   )
 }
