@@ -15,12 +15,71 @@ import {
   type IsolateSubjectWorkflow,
 } from './tools'
 
+export type ByokProvider =
+  | 'openai'
+  | 'gemini'
+  | 'anthropic'
+  | 'openai-compatible'
+
+export interface ByokConfig {
+  provider: ByokProvider
+  model: string
+  apiKey: string
+  baseUrl?: string
+  persist?: boolean
+}
+
+const BYOK_KEY = 'lcut.ai.byok'
+
+export function loadByokConfig(): ByokConfig | null {
+  try {
+    const raw =
+      sessionStorage.getItem(BYOK_KEY) ?? localStorage.getItem(BYOK_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<ByokConfig>
+    if (!parsed || !parsed.provider) return null
+    return {
+      provider: parsed.provider,
+      model: parsed.model || '',
+      apiKey: parsed.apiKey || '',
+      baseUrl: parsed.baseUrl || '',
+      persist: !!parsed.persist,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function saveByokConfig(cfg: ByokConfig | null) {
+  try {
+    sessionStorage.removeItem(BYOK_KEY)
+    localStorage.removeItem(BYOK_KEY)
+    if (!cfg) return
+    const target = cfg.persist ? localStorage : sessionStorage
+    target.setItem(BYOK_KEY, JSON.stringify(cfg))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function byokHeaders(cfg = loadByokConfig()): Record<string, string> {
+  if (!cfg || (!cfg.apiKey.trim() && !(cfg.provider === 'openai-compatible' && cfg.baseUrl?.trim()))) {
+    return {}
+  }
+  return {
+    'x-ai-provider': cfg.provider,
+    ...(cfg.model.trim() ? { 'x-ai-model': cfg.model.trim() } : {}),
+    ...(cfg.apiKey.trim() ? { 'x-ai-key': cfg.apiKey.trim() } : {}),
+    ...(cfg.baseUrl?.trim() ? { 'x-ai-base-url': cfg.baseUrl.trim() } : {}),
+  }
+}
+
 export type ProviderConnectionStatus =
-  | { state: 'checking'; provider: string; model: string }
-  | { state: 'connected'; provider: string; model: string }
-  | { state: 'offline'; provider: 'offline'; model: ''; reason: string }
-  | { state: 'unavailable'; provider: string; model: string; reason: string }
-  | { state: 'error'; provider: string; model: string; reason: string }
+  | { state: 'checking'; provider: string; model: string; source?: string }
+  | { state: 'connected'; provider: string; model: string; source?: string }
+  | { state: 'offline'; provider: 'offline'; model: ''; reason: string; source?: string }
+  | { state: 'unavailable'; provider: string; model: string; reason: string; source?: string }
+  | { state: 'error'; provider: string; model: string; reason: string; source?: string }
 
 export interface AgentStepLog {
   id: string
@@ -48,7 +107,11 @@ export async function fetchAgentStatus(): Promise<ProviderConnectionStatus> {
   try {
     const res = await fetch('/api/agent', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-lcut': '1' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-lcut': '1',
+        ...byokHeaders(),
+      },
       body: JSON.stringify({ action: 'status' }),
     })
     const data = await res.json().catch(() => null)
@@ -65,6 +128,7 @@ export async function fetchAgentStatus(): Promise<ProviderConnectionStatus> {
         state: 'connected',
         provider: String(data.provider),
         model: String(data.model || ''),
+        source: data.source,
       }
     }
     if (data.provider === 'offline') {
@@ -72,6 +136,7 @@ export async function fetchAgentStatus(): Promise<ProviderConnectionStatus> {
         state: 'offline',
         provider: 'offline',
         model: '',
+        source: data.source,
         reason: String(
           data.reason || 'Deterministic offline mode (no AI provider configured).',
         ),
@@ -81,6 +146,7 @@ export async function fetchAgentStatus(): Promise<ProviderConnectionStatus> {
       state: 'unavailable',
       provider: String(data.provider || 'unknown'),
       model: String(data.model || ''),
+      source: data.source,
       reason: String(data.reason || 'Provider configuration incomplete.'),
     }
   } catch {
@@ -313,7 +379,11 @@ export async function orchestrateAgentEdit({
         res = await fetch('/api/agent', {
           method: 'POST',
           signal,
-          headers: { 'Content-Type': 'application/json', 'x-lcut': '1' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-lcut': '1',
+            ...byokHeaders(),
+          },
           body: JSON.stringify({
             action: 'plan',
             prompt: trimmed,

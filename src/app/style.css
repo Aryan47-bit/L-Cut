@@ -1196,6 +1196,16 @@ details.sys-details .sys-details-body {
   border: 1px solid var(--border-subtle);
 }
 
+.agent-byok-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px;
+  border-radius: var(--radius-md);
+  background: var(--bg-panel-2);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+}
+
 .agent-status-row {
   display: flex;
   align-items: center;

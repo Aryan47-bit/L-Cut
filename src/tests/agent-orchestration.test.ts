@@ -8,7 +8,11 @@ import {
 import { extractBranchTarget, plan } from '../agent/planner'
 import { isMaskIntent, orchestrateAgentEdit } from '../agent/client'
 import type { Session } from '../persistence/store'
-import { agentHandler, resolveProviderConfig } from '../../server/agent.mjs'
+import {
+  agentHandler,
+  isSafeBaseUrl,
+  resolveProviderConfig,
+} from '../../server/agent.mjs'
 
 function makeSession(): Session {
   const snapshot = initial('proj-1')
@@ -132,7 +136,27 @@ describe('Server LLM agent adapter and client orchestration', () => {
       configured: true,
       provider: 'openai',
       model: 'gpt-4o-mini',
+      source: 'server',
     })
+
+    // User BYOK override takes precedence over offline server
+    expect(
+      resolveProviderConfig(
+        {},
+        { provider: 'gemini', model: 'gemini-2.5-flash', apiKey: 'AIza-user' },
+      ),
+    ).toMatchObject({
+      configured: true,
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      source: 'user',
+    })
+
+    // SSRF guard blocks metadata/internal URLs while allowing HTTPS & localhost
+    expect(isSafeBaseUrl('https://openrouter.ai/api/v1')).toBe(true)
+    expect(isSafeBaseUrl('http://localhost:11434/v1')).toBe(true)
+    expect(isSafeBaseUrl('http://169.254.169.254/latest/meta-data')).toBe(false)
+    expect(isSafeBaseUrl('https://10.0.0.1/v1')).toBe(false)
   })
 
   test('agentHandler returns status, rejects cross-origin, and handles provider plan', async () => {

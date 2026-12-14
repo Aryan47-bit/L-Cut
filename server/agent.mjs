@@ -12,19 +12,53 @@ function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: responseHeaders })
 }
 
-export function resolveProviderConfig(env) {
-  const rawProvider = String(env.AI_PROVIDER || '').trim().toLowerCase()
-  const apiKey = String(env.AI_API_KEY || '').trim()
-  const baseUrl = String(env.AI_BASE_URL || '').trim()
-  const provider =
-    rawProvider ||
-    (apiKey ? 'openai' : '')
+export function isSafeBaseUrl(raw) {
+  let u
+  try {
+    u = new URL(raw)
+  } catch {
+    return false
+  }
+  const host = u.hostname.toLowerCase()
+  if (u.protocol === 'http:') {
+    return host === 'localhost' || host === '127.0.0.1'
+  }
+  if (u.protocol !== 'https:') return false
+  if (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    /^10\./.test(host) ||
+    /^127\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  ) {
+    return false
+  }
+  return true
+}
+
+export function resolveProviderConfig(env, override) {
+  const useOverride = !!(override?.apiKey || (override?.provider === 'openai-compatible' && override?.baseUrl))
+  const rawProvider = String(
+    useOverride ? override.provider || '' : env.AI_PROVIDER || '',
+  )
+    .trim()
+    .toLowerCase()
+  const apiKey = String(useOverride ? override.apiKey || '' : env.AI_API_KEY || '').trim()
+  const baseUrl = String(useOverride ? override.baseUrl || '' : env.AI_BASE_URL || '').trim()
+  const modelOverride = String(useOverride ? override.model || '' : env.AI_MODEL || '').trim()
+  const provider = rawProvider || (apiKey ? 'openai' : '')
 
   if (!provider || provider === 'none' || provider === 'offline') {
     return {
       configured: false,
       provider: 'offline',
       model: '',
+      source: useOverride ? 'user' : 'server',
       reason: 'AI_PROVIDER is not configured; using deterministic local planner.',
     }
   }
@@ -33,8 +67,9 @@ export function resolveProviderConfig(env) {
     return {
       configured: false,
       provider,
-      model: String(env.AI_MODEL || '').trim(),
-      reason: `Missing AI_API_KEY for provider "${provider}".`,
+      model: modelOverride,
+      source: useOverride ? 'user' : 'server',
+      reason: `Missing API key for provider "${provider}".`,
     }
   }
 
@@ -42,8 +77,19 @@ export function resolveProviderConfig(env) {
     return {
       configured: false,
       provider,
-      model: String(env.AI_MODEL || '').trim(),
-      reason: 'Missing AI_BASE_URL for openai-compatible provider.',
+      model: modelOverride,
+      source: useOverride ? 'user' : 'server',
+      reason: 'Missing base URL for openai-compatible provider.',
+    }
+  }
+
+  if (baseUrl && !isSafeBaseUrl(baseUrl)) {
+    return {
+      configured: false,
+      provider,
+      model: modelOverride,
+      source: useOverride ? 'user' : 'server',
+      reason: 'Base URL must use HTTPS (or http://localhost for local models).',
     }
   }
 
@@ -59,7 +105,8 @@ export function resolveProviderConfig(env) {
     return {
       configured: false,
       provider,
-      model: String(env.AI_MODEL || '').trim(),
+      model: modelOverride,
+      source: useOverride ? 'user' : 'server',
       reason: `Unsupported AI_PROVIDER "${provider}". Use openai, openai-compatible, gemini, or anthropic.`,
     }
   }
@@ -67,9 +114,10 @@ export function resolveProviderConfig(env) {
   return {
     configured: true,
     provider,
-    model: String(env.AI_MODEL || '').trim() || defaultModels[provider],
+    model: modelOverride || defaultModels[provider],
     apiKey,
     baseUrl: baseUrl || 'https://api.openai.com/v1',
+    source: useOverride ? 'user' : 'server',
   }
 }
 
@@ -252,13 +300,20 @@ export function agentHandler(env = process.env, fetchImpl = fetch) {
       }
 
       const body = requestSchema.parse(JSON.parse(raw))
-      const cfg = resolveProviderConfig(env)
+      const override = {
+        provider: h.get('x-ai-provider') || '',
+        model: h.get('x-ai-model') || '',
+        apiKey: h.get('x-ai-key') || '',
+        baseUrl: h.get('x-ai-base-url') || '',
+      }
+      const cfg = resolveProviderConfig(env, override)
 
       if (body.action === 'status') {
         return json({
           configured: cfg.configured,
           provider: cfg.provider,
           model: cfg.model,
+          source: cfg.source,
           ...(cfg.reason ? { reason: cfg.reason } : {}),
         })
       }
