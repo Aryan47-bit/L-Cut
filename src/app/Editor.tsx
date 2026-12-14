@@ -1149,11 +1149,14 @@ function Workspace({
                   disabled={busy}
                   generateMask={generateMaskForAgent}
                   registerAssets={(newAssets) =>
-                    set((prev) =>
-                      prev
-                        ? { ...prev, assets: [...prev.assets, ...newAssets] }
-                        : prev,
-                    )
+                    set((prev) => {
+                      if (!prev) return prev
+                      const seen = new Set(prev.assets.map((a) => a.id))
+                      const fresh = newAssets.filter((a) => !seen.has(a.id))
+                      return fresh.length
+                        ? { ...prev, assets: [...prev.assets, ...fresh] }
+                        : prev
+                    })
                   }
                   onStatus={M}
                 />

@@ -20,6 +20,28 @@ export async function generatePersonMask(
     c.sourceIn + c.duration > a.durationFrames!
   )
     throw Error('Select up to 12 seconds of video')
+  const expectedName = manual ? 'Manual ellipse' : 'MediaPipe selfie float16 v1'
+  const from = c.sourceIn,
+    to = from + c.duration
+  const existing = (await db.assets.toArray()).find(
+    (x) =>
+      x.kind === 'mask' &&
+      x.completed &&
+      !x.sourceMask &&
+      x.source === a.id &&
+      x.name === expectedName &&
+      (x.from ?? 0) <= from &&
+      (x.to ?? 0) >= to,
+  )
+  if (existing) {
+    const count = await frames.where('maskId').equals(existing.id).count()
+    if (count >= (existing.to ?? 0) - (existing.from ?? 0)) {
+      progress(
+        `${expectedName} · ${c.duration} frames · ${existing.width}×${existing.height} · 0.0s (cached)`,
+      )
+      return existing
+    }
+  }
   const id = uuid(),
     video = document.createElement('video'),
     url = URL.createObjectURL(a.blob)
@@ -33,7 +55,15 @@ export async function generatePersonMask(
   try {
     if (!manual) {
       progress('Loading local model…')
-      model = await provider()
+      try {
+        model = await provider()
+      } catch (e) {
+        throw Error(
+          'Person segmentation model unavailable (' +
+            (e instanceof Error ? e.message : String(e)) +
+            '). Use Manual ellipse or run model setup.',
+        )
+      }
     }
     video.muted = true
     video.src = url
@@ -41,8 +71,6 @@ export async function generatePersonMask(
     let width = 0,
       height = 0,
       extreme = 0
-    const from = c.sourceIn,
-      to = from + c.duration
     for (let f = from; f < to; f++) {
       signal.throwIfAborted()
       if (video.currentTime !== f / 30) {
@@ -79,6 +107,7 @@ export async function generatePersonMask(
           ' / ' +
           c.duration,
       )
+      await new Promise((r) => setTimeout(r, 0))
     }
     if ((await frames.where('maskId').equals(id).count()) !== c.duration)
       throw Error('Missing mask frames')

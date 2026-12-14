@@ -12,11 +12,45 @@ import { propose, diff, type Mode, type Choices, type Change } from './merge'
 const short = (id: string) => id.slice(0, 8)
 const display = (v: unknown) => (v === undefined ? 'absent' : JSON.stringify(v))
 
+const BRANCH_COLORS = [
+  '#A78BFA',
+  '#77C9A0',
+  '#60A5FA',
+  '#E7B86B',
+  '#F472B6',
+  '#38BDF8',
+]
+
+function branchColor(name: string, idx: number) {
+  if (name === 'main') return BRANCH_COLORS[0]
+  return BRANCH_COLORS[((idx % (BRANCH_COLORS.length - 1)) + 1) % BRANCH_COLORS.length]
+}
+
+function formatTime(iso: string) {
+  try {
+    return new Date(iso).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+  } catch {
+    return ''
+  }
+}
+
 function Row({ row }: { row: Change }) {
+  const kind =
+    row.before === undefined
+      ? 'added'
+      : row.after === undefined
+        ? 'removed'
+        : 'modified'
   return (
     <div className="diff-row">
-      <b>{row.path}</b>
-      <br />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+        <span className={'diff-kind is-' + kind}>{kind}</span>
+        <b>{row.path}</b>
+      </div>
       <span className="diff-before">{display(row.before)}</span> →{' '}
       <span className="diff-after">{display(row.after)}</span>
     </div>
@@ -54,6 +88,12 @@ export function History({
   }, [s.rev.projectId])
 
   const selected = all.find((r) => r.id === target)
+  const headBranches = new Map<string, { name: string; color: string }[]>()
+  s.refs.forEach((b, idx) => {
+    const list = headBranches.get(b.head) ?? []
+    list.push({ name: b.name, color: branchColor(b.name, idx) })
+    headBranches.set(b.head, list)
+  })
 
   function choose(id: string, branch = '') {
     T(id)
@@ -84,6 +124,14 @@ export function History({
 
   return (
     <fieldset className="history" disabled={busy}>
+      <div className="agent-context-bar">
+        <span className="agent-context-chip">
+          <GitBranch style={{ width: 12, height: 12, color: 'var(--accent)' }} />
+          {s.branch.name} · {short(s.rev.id)}
+        </span>
+        <span className="panel-meta">{all.length} revs</span>
+      </div>
+
       <form
         className="history-form"
         onSubmit={(e) => {
@@ -103,21 +151,28 @@ export function History({
 
       <span className="history-section-title">Branch heads</span>
       <div className="branch-list">
-        {s.refs.map((b) => (
-          <button
-            key={b.name}
-            type="button"
-            className={
-              'branch-chip' + (b.name === s.branch.name ? ' is-current' : '')
-            }
-            disabled={b.name === s.branch.name}
-            aria-pressed={source === b.name}
-            onClick={() => choose(b.head, b.name)}
-          >
-            <GitBranch style={{ width: 11, height: 11 }} />
-            {b.name} · {short(b.head)}
-          </button>
-        ))}
+        {s.refs.map((b, idx) => {
+          const color = branchColor(b.name, idx)
+          return (
+            <button
+              key={b.name}
+              type="button"
+              className={
+                'branch-chip' + (b.name === s.branch.name ? ' is-current' : '')
+              }
+              disabled={b.name === s.branch.name}
+              aria-pressed={source === b.name}
+              onClick={() => choose(b.head, b.name)}
+            >
+              <span
+                className="branch-dot"
+                style={{ background: color }}
+                aria-hidden="true"
+              />
+              {b.name} · {short(b.head)}
+            </button>
+          )
+        })}
       </div>
 
       {problem && <p role="alert">{problem}</p>}
@@ -252,23 +307,60 @@ export function History({
       </span>
 
       <div className="rev-graph">
-        {all.map((r) => (
-          <button
-            type="button"
-            className={'revision' + (r.id === s.rev.id ? ' is-head' : '')}
-            key={r.id}
-            aria-pressed={r.id === target}
-            onClick={() => choose(r.id)}
-          >
-            <span className="rev-top">
-              {r.label} · {r.author}
-            </span>
-            <span className="rev-meta">
-              {short(r.id)} ← {r.parents.map(short).join(' + ') || 'root'}
-              {r.cherryPickedFrom && ' · picked ' + short(r.cherryPickedFrom)}
-            </span>
-          </button>
-        ))}
+        {all.map((r) => {
+          const refsHere = headBranches.get(r.id) ?? []
+          const ops = r.batch.map((b) => b.op)
+          const opsSummary =
+            ops.length > 0
+              ? ops.slice(0, 3).join(', ') +
+                (ops.length > 3 ? ` +${ops.length - 3}` : '')
+              : ''
+          return (
+            <button
+              type="button"
+              className={'revision' + (r.id === s.rev.id ? ' is-head' : '')}
+              key={r.id}
+              aria-pressed={r.id === target}
+              onClick={() => choose(r.id)}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  width: '100%',
+                }}
+              >
+                <span className="rev-top">
+                  {r.label} · {r.author}
+                </span>
+                <span className="rev-meta">{formatTime(r.createdAt)}</span>
+              </div>
+              {refsHere.length > 0 && (
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
+                  {refsHere.map((ref) => (
+                    <span
+                      key={ref.name}
+                      className="rev-ref-tag"
+                      style={{
+                        borderColor: ref.color,
+                        color: ref.color,
+                      }}
+                    >
+                      {ref.name === s.branch.name ? `HEAD:${ref.name}` : ref.name}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <span className="rev-meta">
+                {short(r.id)} ← {r.parents.map(short).join(' + ') || 'root'}
+                {r.cherryPickedFrom && ' · picked ' + short(r.cherryPickedFrom)}
+                {opsSummary && ' · ' + opsSummary}
+              </span>
+            </button>
+          )
+        })}
       </div>
     </fieldset>
   )
