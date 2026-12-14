@@ -315,6 +315,60 @@ function ClipFrameBridge({
   )
 }
 
+function AgentBridge({
+  s,
+  selected,
+  draft,
+  preview,
+  review,
+  approve,
+  revert,
+  canRevert,
+  disabled,
+  generateMask,
+  registerAssets,
+  onStatus,
+}: {
+  s: Session
+  selected?: Clip
+  draft?: Draft
+  preview: boolean
+  review: (d?: Draft, show?: boolean) => void
+  approve: (fork?: string, author?: string) => void
+  revert: () => void
+  canRevert: boolean
+  disabled: boolean
+  generateMask: (
+    clip: Clip,
+    video: Source,
+    manual: boolean,
+    signal: AbortSignal,
+  ) => Promise<Source>
+  registerAssets: (newAssets: Source[]) => void
+  onStatus: (msg: string) => void
+}) {
+  const f = useFrame()
+  return (
+    <Panel
+      {...{
+        s,
+        selected,
+        playheadFrame: f,
+        draft,
+        preview,
+        review,
+        approve,
+        revert,
+        canRevert,
+        disabled,
+        generateMask,
+        registerAssets,
+        onStatus,
+      }}
+    />
+  )
+}
+
 function Workspace({
   s,
   set,
@@ -322,7 +376,7 @@ function Workspace({
   M,
 }: {
   s: Session
-  set: (s: Session) => void
+  set: React.Dispatch<React.SetStateAction<Session | undefined>>
   msg: string
   M: (m: string) => void
 }) {
@@ -358,7 +412,7 @@ function Workspace({
     V(show)
   }
 
-  function approve(fork?: string) {
+  function approve(fork?: string, author = 'agent-local') {
     if (!draft || draft.base !== rev.id) {
       M('Stale draft. Discard and rebuild.')
       return
@@ -373,7 +427,7 @@ function Workspace({
             [draft.base],
             draft.batch,
             'Local edit plan',
-            'agent-local',
+            author,
           ),
           fork,
         ),
@@ -401,6 +455,34 @@ function Workspace({
       ? assets.find((a) => a.id === selected.assetId && a.kind === 'video')
       : undefined
   const mask = selected?.kind === 'media' ? selected.mask : undefined
+
+  async function generateMaskForAgent(
+    clip: Clip,
+    vid: Source,
+    manual: boolean,
+    signal: AbortSignal,
+  ) {
+    if (useUI.getState().mode) throw Error('Wait for the current task to finish')
+    const controller = (job.current = new AbortController())
+    const onAbort = () => controller.abort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    update({ mode: 'Masking' })
+    try {
+      const asset = await generatePersonMask(
+        clip,
+        vid,
+        controller.signal,
+        M,
+        manual,
+      )
+      controller.signal.throwIfAborted()
+      return asset
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+      job.current = null
+      update({ mode: '' })
+    }
+  }
 
   function roto(full: boolean, manual: boolean) {
     void task('Masking', async () => {
@@ -1051,17 +1133,29 @@ function Workspace({
                   {...{ s, run, show, view, busy }}
                 />
               ) : right === 'Agent' ? (
-                <Panel
-                  {...{
-                    s,
-                    selected,
-                    draft,
-                    preview,
-                    review,
-                    approve,
-                    roto,
-                    disabled: busy,
-                  }}
+                <AgentBridge
+                  s={s}
+                  selected={selected}
+                  draft={draft}
+                  preview={preview}
+                  review={review}
+                  approve={approve}
+                  revert={() => commit('undo')}
+                  canRevert={
+                    !blocked &&
+                    rev.parents.length > 0 &&
+                    rev.author.startsWith('agent-')
+                  }
+                  disabled={busy}
+                  generateMask={generateMaskForAgent}
+                  registerAssets={(newAssets) =>
+                    set((prev) =>
+                      prev
+                        ? { ...prev, assets: [...prev.assets, ...newAssets] }
+                        : prev,
+                    )
+                  }
+                  onStatus={M}
                 />
               ) : selected ? (
                 <fieldset

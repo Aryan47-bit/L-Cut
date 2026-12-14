@@ -1186,6 +1186,84 @@ details.sys-details .sys-details-body {
   gap: 10px;
 }
 
+.agent-status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: var(--radius-md);
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.agent-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.agent-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.agent-mode-pill.is-connected {
+  color: var(--success);
+}
+
+.agent-mode-pill.is-offline {
+  color: var(--text-secondary);
+}
+
+.agent-mode-pill.is-unavailable {
+  color: var(--warning);
+}
+
+.agent-mode-pill.is-error {
+  color: var(--error);
+}
+
+.agent-step-log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agent-exec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.agent-exec-row.is-done {
+  border-color: rgba(119, 201, 160, 0.35);
+}
+
+.agent-exec-row.is-done span:first-child {
+  color: var(--success);
+}
+
+.agent-exec-row.is-running {
+  border-color: rgba(167, 139, 250, 0.45);
+  color: var(--accent);
+}
+
+.agent-exec-row.is-failed {
+  border-color: rgba(239, 100, 111, 0.4);
+  color: var(--error);
+}
+
 .agent-context-bar {
   display: flex;
   align-items: center;

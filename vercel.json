@@ -8,6 +8,10 @@
     "api/repos.js": {
       "maxDuration": 60,
       "includeFiles": "src/{domain/editor,repo/protocol,history/merge}.ts"
+    },
+    "api/agent.js": {
+      "maxDuration": 60,
+      "includeFiles": "server/agent.mjs"
     }
   },
   "headers": [
