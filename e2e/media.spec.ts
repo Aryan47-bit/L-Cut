@@ -1,0 +1,80 @@
+import {test,expect,type Page} from '@playwright/test'
+async function fixture(page:Page){
+ await page.getByTitle('Play',{exact:true}).waitFor()
+ await page.evaluate(async()=>{
+ const c=document.createElement('canvas');c.width=640;c.height=360
+ const ctx=c.getContext('2d')!,stream=c.captureStream(30),ac=new AudioContext()
+ await ac.resume()
+ const tone=ac.createOscillator(),dest=ac.createMediaStreamDestination()
+ tone.connect(dest);tone.start();stream.addTrack(dest.stream.getAudioTracks()[0])
+ const rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8,opus'}),chunks:Blob[]=[]
+ rec.ondataavailable=e=>chunks.push(e.data)
+ const done=new Promise<void>(r=>rec.onstop=()=>r())
+ rec.start()
+ const t=performance.now()
+ while(performance.now()-t<6050){
+ ctx.fillStyle='teal';ctx.fillRect(0,0,640,360);ctx.fillStyle='white';ctx.fillRect((performance.now()-t)/10,100,40,40)
+ await new Promise(requestAnimationFrame)
+ }
+ rec.stop();await done;tone.stop();await ac.close();stream.getTracks().forEach(t=>t.stop())
+ const dt=new DataTransfer();dt.items.add(new File(chunks,'fixture.webm',{type:'video/webm'}))
+ const input=document.querySelector<HTMLInputElement>('input[type=file]')!
+ input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))
+ })
+ await page.getByText('Add to timeline').click()
+ await expect(page.locator('.clip')).toHaveCount(1)
+}
+test('edit, reload and re-import real capture with sound',async({page},info)=>{
+ test.setTimeout(55000)
+ page.on('pageerror',e=>console.error(e.message))
+ await page.goto('/')
+ await fixture(page)
+ const ruler=await page.locator('.ruler').boundingBox()
+ await page.mouse.click(ruler!.x+241,ruler!.y+5)
+ await page.keyboard.press('s')
+ const clips=page.locator('.clip')
+ await expect(clips).toHaveCount(2)
+ await expect(clips.first()).toContainText('2.00s')
+ async function drag(selector:string,x:number){
+ const box=(await page.locator(selector).last().boundingBox())!
+ await page.mouse.move(box.x+box.width/2,box.y+12);await page.mouse.down()
+ await page.mouse.move(box.x+box.width/2+x,box.y+12,{steps:4});await page.mouse.up()
+ }
+ await drag('[data-edge=left]',40)
+ await expect(page.getByRole('status')).toContainText('trimClip')
+ await drag('.clip',40)
+ await expect(page.getByRole('status')).toContainText('moveClip')
+ await page.getByTitle('Undo').click()
+ await expect(page.getByTitle('Redo')).toBeEnabled()
+ await page.reload()
+ await expect(clips).toHaveCount(2)
+ await expect(clips.last()).toHaveCSS('left','410px')
+ const expected=await clips.last().evaluate(e=>(parseFloat(e.style.width)/4+70)/30)
+ await page.getByTitle('Play',{exact:true}).click()
+ await expect(page.locator('code')).not.toHaveText(/^00:00:00:00/)
+ await page.getByTitle('Pause').click()
+ const download=page.waitForEvent('download',{timeout:16000})
+ await page.getByText('Export',{exact:true}).click()
+ const file=await download,path=info.outputPath(file.suggestedFilename())
+ await file.saveAs(path)
+ console.log(await page.getByRole('status').textContent())
+ const input=page.locator('input[type=file]')
+ await input.setInputFiles(path)
+ await expect(page.locator('.asset')).toHaveCount(2)
+ const stats=await input.evaluate(async el=>{
+ const db=await new Promise<IDBDatabase>(resolve=>{const req=indexedDB.open('l-cut');req.onsuccess=()=>resolve(req.result)})
+ const rows=await new Promise<{name:string;blob:Blob}[]>(resolve=>{const req=db.transaction('assets').objectStore('assets').getAll();req.onsuccess=()=>resolve(req.result)})
+ const blob=rows.find(r=>r.name!=='fixture.webm')!.blob
+ const v=document.createElement('video');v.src=URL.createObjectURL(blob);v.muted=true
+ await v.play()
+ if(!isFinite(v.duration)){v.currentTime=1e6;await new Promise(r=>v.onseeked=r)}
+ const ac=new AudioContext(),a=await ac.decodeAudioData(await blob.arrayBuffer())
+ const energy=a.getChannelData(0).reduce((s,v)=>s+v*v,0)/a.length
+ return {duration:v.duration,width:v.videoWidth,energy,audio:a.duration}
+ })
+ console.log({expected,...stats})
+ expect(stats.width).toBe(1280)
+ expect(Math.abs(stats.duration-expected)).toBeLessThan(.25)
+ expect(Math.abs(stats.audio-expected)).toBeLessThan(.25)
+ expect(stats.energy).toBeGreaterThan(.001)
+})
