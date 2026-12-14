@@ -1,17 +1,23 @@
-﻿{
+{
   "name": "l-cut",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
     "preview": "vite preview",
     "build": "tsc && vite build",
+    "test:vercel": "node scripts/check-vercel.mjs",
+    "build:vercel": "node scripts/model.mjs --ensure && tsc && vite build --mode vercel",
     "typecheck": "tsc",
     "test": "vitest run src",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.4.0",
+    "@vercel/blob": "2.9.0",
     "dexie": "^4.4.7",
     "lucide-react": "^1.91.0",
     "react": "^19.3.1",

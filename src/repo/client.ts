@@ -19,6 +19,7 @@ import {
   type Link,
 } from './protocol'
 
+export const hosted = import.meta.env.MODE === 'vercel'
 const key = 'lcut.repo.'
 export function connection(id = workspace): Link | undefined {
   const stored = localStorage.getItem(key + id)
@@ -35,6 +36,63 @@ export function address(id: string) {
 }
 type Body = Record<string, unknown>
 async function send(body: Body, link?: Link, blob?: Blob) {
+  if (hosted) {
+    const chunk = 3 * 1024 * 1024
+    const headers = {
+      'x-lcut': '1',
+      'x-repo': link?.id ?? '',
+      authorization: link?.token ?? '',
+      'content-type': 'application/octet-stream',
+    }
+    async function post(payload: Blob, extra: Record<string, string> = {}) {
+      if (payload.size > chunk) throw Error('Compressed request exceeds 3 MiB.')
+      const res = await fetch('/api/repos', {
+        method: 'POST',
+        headers: { ...headers, ...extra },
+        body: payload,
+      })
+      if (!res.ok)
+        throw Error(
+          (await res.json().catch(() => null))?.error ??
+            'Repository service unavailable.',
+        )
+      return res
+    }
+    if (blob) {
+      const transfer = crypto.randomUUID()
+      for (let offset = 0; offset < blob.size; offset += chunk) {
+        await post(blob.slice(offset, offset + chunk), {
+          'x-lcut-upload': transfer,
+          'x-part': String(offset / chunk),
+          'x-size': String(blob.size),
+        })
+      }
+      return new Response(null)
+    }
+    async function request(part: number) {
+      const json = JSON.stringify({ ...body, part, id: link?.id ?? body.id })
+      const raw = new Blob([json])
+      if (raw.size > 24 * 1024 * 1024) throw Error('Request exceeds 24 MiB.')
+      return post(
+        await new Response(
+          raw.stream().pipeThrough(new CompressionStream('gzip')),
+        ).blob(),
+      )
+    }
+    const first = await request(0)
+    if (body.action === 'download') {
+      const count = Number(first.headers.get('x-parts'))
+      if (!Number.isInteger(count) || count < 1 || count > 36)
+        throw Error('Invalid media response')
+      const parts = [await first.blob()]
+      for (let i = 1; i < count; i++)
+        parts.push(await (await request(i)).blob())
+      return new Response(new Blob(parts))
+    }
+    if (!first.body || first.headers.get('x-lcut-gzip') !== '1')
+      throw Error('Repository API unavailable. Check the deployment.')
+    return new Response(first.body.pipeThrough(new DecompressionStream('gzip')))
+  }
   const res = await fetch('/api/repos', {
     method: 'POST',
     headers: {
@@ -58,9 +116,20 @@ export async function api<T = Repo>(
 ): Promise<T> {
   return (await send(body, link)).json()
 }
-export async function create(name: string, repo: string, projectId: string) {
+export async function create(
+  name: string,
+  repo: string,
+  projectId: string,
+  creationKey?: string,
+) {
   if (connection()) throw Error('Already connected.')
-  const result = await api<Link>({ action: 'create', name, repo, projectId })
+  const result = await api<Link>({
+    action: 'create',
+    name,
+    repo,
+    projectId,
+    creationKey,
+  })
   localStorage.setItem(key + workspace, JSON.stringify(result))
   return api({ action: 'state' }, result)
 }

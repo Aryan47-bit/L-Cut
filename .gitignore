@@ -12,3 +12,4 @@ public/models/
 *.wav
 *.mov
 *.mp3
+.vercel/

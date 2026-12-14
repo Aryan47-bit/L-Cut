@@ -7,9 +7,23 @@ A local browser video editor with editable command drafts, layered masks and bra
 ## Start
 Use Node 24 and desktop Chrome. Run `npm ci` then `npm run dev`. Keep the same local origin for browser storage. No external AI service is enabled.
 Run `npm run typecheck`, `npm run build` and `npm run test:e2e` (installed Chrome).
+## Deploy to Vercel
+
+1. Import the Git repository in Vercel with the project root set to this directory. Leave the build settings at their repository defaults. [vercel.json](vercel.json) selects Vite, npm ci, `npm run build:vercel`, and the dist output. Use Node 24.x.
+2. For browser-only editing, deploy without secrets. The build fetches and verifies the pinned MediaPipe model and copies the WASM runtime. No AI service credentials are required.
+3. For collaboration, connect a **private** [Vercel Blob store](https://vercel.com/docs/vercel-blob) to the project. Check that the deployment environment receives `BLOB_READ_WRITE_TOKEN`. Use a separate store for previews or keep credentials out of previews.
+4. Set `LCUT_CREATE_KEY` as a server environment variable. Generate a random value with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. The minimum is 24 characters. Keep both secrets out of Git and never prefix them with VITE_. Redeploy after changing settings.
+5. On the stable production domain, check **Inspector → Capabilities → Check model**. Open **Repository → Connect**, enter the creation key, create a repository and push main. Use a one-time editor invitation from another browser profile on that domain. Invitees need only their invitation. Never enter a Blob token in the editor.
+
+Local IndexedDB projects, browser credentials and local SQLite repositories stay on their original origin. No migration is performed. Keep the production domain and owner profile stable. For private teams, restrict access to the deployment. Treat storage and transfer usage as billable. Use footage and model weights you have permission to distribute.
+
+The Vercel Function at `/api/repos` checks permissions and writes private repository state with version checks. Refresh and retry if the remote changes. Uploads and downloads use 3 MiB chunks under the [Vercel payload limit](https://vercel.com/docs/functions/limitations). The hosted metadata limit is 24 MiB uncompressed and 3 MiB gzipped per request or repository, including retained history. Interrupted uploads can leave unused private chunks. Collaboration targets small trusted teams.
+
+**Local deployment check** — run `npm run build:vercel` and `npm run test:vercel` with Chrome installed. This runs the production bundle, model, creation-key check, conflict handling and a multi-part media clone against an in-memory Blob substitute. Verify the real Blob credentials and concurrent access on Vercel after deployment. Use `npm run build` for local SQLite preview.
+
 ## Shared repositories
 
-The **Repository** button opens a Git-style workflow hosted by the L Cut server. It uses SQLite, separate from the Git repository containing this source code. No GitHub account or API is involved.
+The **Repository** button opens a Git-style workflow hosted by the L Cut server. It uses SQLite locally and private Blob storage on Vercel, separate from the source code repository. No GitHub account or API is involved.
 
 1. In **Changes**, enter an author and a message to commit a named checkpoint. Earlier edits remain available as autosaved revisions. A commit stays local until you push.
 2. From **Connect**, create a repository. On the initial main branch choose **Push main**. A push transfers the reachable branch history and its source media, titles, masks and corrections, including assets from older revisions. All members can download them.
@@ -18,11 +32,11 @@ The **Repository** button opens a Git-style workflow hosted by the L Cut server.
 5. Reviewers can pull, comment and approve. Editors can also push and request merges. Only the owner can merge, remove people or change main protection. Protected main requires approval from someone other than the request author. Either head changing clears approvals. Review conflicts and the resulting field changes before merging.
 6. **Pull main** after a merge. Pull only advances local history. If it diverged, change the destination name, pull the remote copy, then merge it into your working branch using History. Push rejects stale and non-fast-forward updates. There is no force push.
 
-### Hosting and limits
+### Local hosting and limits
 
-Use Node 24. The API runs with `npm run dev` and with `npm run build` followed by `npm run preview`. A static copy of dist alone has no repository server. The default server is local. Other computers need access to the same L Cut origin through a trusted, private HTTPS setup. Do not publish the development server. No external deployment is included.
+Use Node 24. The API runs with `npm run dev` and with `npm run build` followed by `npm run preview`. A static copy of dist alone has no repository server. The default server is local. Other computers need access to the same L Cut origin through a trusted, private HTTPS setup. Do not publish the development server. See the Vercel section for hosted collaboration.
 
-This is a small-team prototype. Access uses browser-local credentials, with no email, account recovery or real-time coediting. Anyone with access to the host can create a repository. Keep the owner browser profile and origin. Clearing browser storage can lose owner access. Revocation blocks future server access and cannot recall downloaded copies. Back up the private `.lcut/repositories.sqlite` file while the server is stopped. Repository files and tokens do not belong in Git. Uploads precede the branch update and can remain on the server after an interrupted push. Keep shared histories small. Limits include 24 MiB of push JSON, 5,000 new revisions per push and 2 GiB of declared repository media.
+This is a small-team prototype. Access uses browser-local credentials, with no email, account recovery or real-time coediting. Anyone with access to the local development server can create a repository. Keep the owner browser profile and origin. Clearing browser storage can lose owner access. Revocation blocks future server access and cannot recall downloaded copies. Back up the private `.lcut/repositories.sqlite` file while the server is stopped. Repository files and tokens do not belong in Git. Uploads precede the branch update and can remain on the server after an interrupted push. Keep shared histories small. Limits include 24 MiB of push JSON, 5,000 new revisions per push and 2 GiB of declared repository media.
 
 Run `npm run test:e2e -- repository.spec.ts --workers=1` for the separate-profile workflow. The test server uses an in-memory database.
 
@@ -35,7 +49,7 @@ Keep the tab visible for real-time MP4 or WebM recording. Seeking and capture ca
 Select a clip, open Agent and try `split at 2s, zoom in over 4s, add title Hello`. Compare Before and After, then apply or discard. Edits after a split target the right half. Inspect editable scale keys under Inspector. The supported commands panel lists typed JSON tools. No LLM adapter or paid service is active. Canvas blur may soften the frame edges. Animated properties use their keys until those keys are removed.
 
 ## Local masks
-The local workspace already has the approved model. On a fresh checkout, run `node scripts/model.mjs --download` to fetch the pinned Google MediaPipe Selfie Segmenter float16 v1 and copy the matching npm WASM runtime. The script verifies SHA-256. Model and runtime files stay out of Git. See [MediaPipe Image Segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter/web_js). Inference runs in the browser. Explicit repository pushes share the associated footage. Use Inspector → Capabilities → Check model to verify setup.
+For a local checkout, run `node scripts/model.mjs --download` to fetch the pinned Google MediaPipe Selfie Segmenter float16 v1 and copy the matching npm WASM runtime. The script verifies SHA-256. Model and runtime files stay out of Git. See [MediaPipe Image Segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter/web_js). Inference runs in the browser. Explicit repository pushes share the associated footage. Use Inspector → Capabilities → Check model to verify setup.
 
 Select a plain V1 clip up to 12s with V2 and V3 free. In Agent choose Subject composite prompt, Preview draft, then Before / After. Apply and select V3 to edit feather or paint on the green source overlay. Corrections affect one source frame. Inspector also offers a manual ellipse. For comparison, use a clear shot of one moving person. Check occlusion by scrubbing and reopen the downloaded export. Background blur can bleed across silhouettes. Source seeking is approximate. Backup requires retaining originals and regenerating masks and manual corrections after storage loss. The manifest has no mask pixels.
 
@@ -114,4 +128,4 @@ The 11.89 s walk test generated 356 masks at 640×360 in 15.6 s. At 1.4, 5.8 and
 The source remains outside Git. Test artifacts include footage in ignored directories. Keep these local unless you have permission to share them.
 
 ## Third-party software
-See [runtime licenses and notices](docs/THIRD_PARTY_NOTICES.txt). The [model setup script](scripts/model.mjs) fetches the Google selfie segmenter separately and checks its digest. Model weights and WASM downloads are excluded from Git. Check the model distribution terms before redistributing weights.
+The hosted API uses @vercel/blob under Apache-2.0 (node_modules/@vercel/blob/license.md). See [runtime licenses and notices](docs/THIRD_PARTY_NOTICES.txt). The [model setup script](scripts/model.mjs) fetches the Google selfie segmenter separately and checks its digest. Model weights and WASM downloads are excluded from Git. Check the model distribution terms before redistributing weights.

@@ -1,4 +1,4 @@
-import { validate, type Project, type Asset, type Clip } from '../domain/editor'
+﻿import { validate, type Project, type Asset, type Clip } from '../domain/editor.ts'
 import type { Revision } from '../persistence/store'
 
 type Row = Record<string, unknown>

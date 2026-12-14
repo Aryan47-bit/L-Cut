@@ -24,3 +24,11 @@ npm run test:e2e -- --workers=1 passed 12 with optional person skipped before ad
 npm run test:e2e -- person.spec.ts repository.spec.ts --workers=1 passed all 5 with LCUT_VIDEO.
 Separate temporary file-backed SQLite reopen and owner authentication passed. Local UI verified on 5173.
 Node labels SQLite experimental. Vite reports a future config-loader import warning. Current build passes.
+
+## Vercel
+Vite + Node 24 API, pinned model build and private Blob storage. See README.md for deployment.
+Local SQLite retained. Hosted collaboration requires BLOB_READ_WRITE_TOKEN and LCUT_CREATE_KEY.
+Clean temporary npm ci, npm run build:vercel and npm run test:vercel passed in Chrome.
+In-memory Blob substitute verified wrong key, stale write, invite and exact 7 MiB+ clone over three parts.
+npm run typecheck, npm test (11) and repository.spec.ts (4) passed. No hosted deployment or live Blob test.
+Next hosted check: production model, invite, push, clone and merge on stable origin. No automatic migration.

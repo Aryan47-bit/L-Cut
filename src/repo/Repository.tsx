@@ -13,6 +13,7 @@ import { checkout, workspace, type Session } from '../persistence/store'
 import { diff, propose, type Choices } from '../history/merge'
 import {
   api,
+  hosted,
   commit,
   connection,
   create,
@@ -57,6 +58,7 @@ export function Repository({
     [role, L] = useState('editor'),
     [code, C] = useState(''),
     [copies, D] = useState<Record<string, string>>({})
+  const [creationKey, setCreationKey] = useState('')
   const link = connection(),
     local = s.branch.name,
     owner = repo?.me.role === 'owner',
@@ -293,6 +295,18 @@ export function Repository({
             {!link && (
               <>
                 <h3>Create a shared repository</h3>
+                {hosted && (
+                  <label>
+                    Creation key
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      placeholder="From the deployment owner"
+                      value={creationKey}
+                      onChange={(e) => setCreationKey(e.target.value)}
+                    />
+                  </label>
+                )}
                 <p>
                   Hosted on this L Cut server. No footage is sent until you
                   push.
@@ -320,7 +334,15 @@ export function Repository({
                 disabled={!name.trim() || !remoteName.trim()}
                 onClick={() =>
                   run(async () => {
-                    R(await create(name, remoteName, s.rev.projectId))
+                    R(
+                      await create(
+                        name,
+                        remoteName,
+                        s.rev.projectId,
+                        hosted ? creationKey : undefined,
+                      ),
+                    )
+                    setCreationKey('')
                     navigate('Changes')
                     N('Created. Push main to start sharing.')
                   })
