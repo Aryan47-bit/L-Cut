@@ -1,4 +1,10 @@
 ﻿# L Cut
+
+A local browser video editor with editable command drafts, layered masks and branching timelines. This independent prototype uses a deterministic local planner and optional on-device MediaPipe inference.
+
+![L Cut showing a manual ellipse in front of a title, with three editable tracks](docs/workspace.png)
+
+## Start
 Use Node 24 and desktop Chrome. Run `npm ci` then `npm run dev`. Keep the same local origin for browser storage. No external AI service is enabled.
 Run `npm run typecheck`, `npm run build` and `npm run test:e2e` (installed Chrome).
 ## Local editing
@@ -9,12 +15,12 @@ Keep the tab visible for real-time MP4 or WebM recording. Seeking and capture ca
 ## Local command agent
 Select a clip, open Agent and try `split at 2s, zoom in over 4s, add title Hello`. Compare Before and After, then apply or discard. Edits after a split target the right half. Inspect editable scale keys under Inspector. The supported commands panel lists typed JSON tools. No LLM adapter or paid service is active. Canvas blur may soften the frame edges. Animated properties use their keys until those keys are removed.
 
-## Stage 3 preview
+## Local masks
 The local workspace already has the approved model. On a fresh checkout, run `node scripts/model.mjs --download` to fetch the pinned Google MediaPipe Selfie Segmenter float16 v1 and copy the matching npm WASM runtime. The script verifies SHA-256. Model and runtime files stay out of Git. See [MediaPipe Image Segmenter](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter/web_js). No footage leaves the browser. Use Inspector → Capabilities → Check model to verify setup.
 
 Select a plain V1 clip up to 12s with V2 and V3 free. In Agent choose Subject composite prompt, Preview draft, then Before / After. Apply and select V3 to edit feather or paint on the green source overlay. Corrections affect one source frame. Inspector also offers a manual ellipse. For comparison, use a clear shot of one moving person. Check occlusion by scrubbing and reopen the downloaded export. Background blur can bleed across silhouettes. Source seeking is approximate. Backup requires retaining originals and regenerating masks and manual corrections after storage loss. The manifest has no mask pixels.
 
-The included synthetic video and black frame test the runtime and editing pipeline. Moving-person acceptance is pending.
+The generated synthetic video and black frame test the runtime and editing pipeline. Moving-person acceptance is pending.
 
 ## Timeline history
 Create a branch in History or enter a new branch name when applying an Agent draft. Switch with the top selector. Each branch has its own persistent undo and redo pointers. Original media and immutable masks are shared.
@@ -22,3 +28,57 @@ Create a branch in History or enter a new branch name when applying an Agent dra
 Select another branch head in History. A and B switch the monitor at the same playhead. Preview merge combines edits since the unique common ancestor. Timing and mask settings each stay together. Resolve competing changes with ours or theirs, inspect Show result, then confirm. Invalid combinations such as overlapping clips are blocked. Fast-forward advances the current pointer. Other merges record two parents. Undo follows the first parent.
 
 Select a single-parent revision for Cherry-pick. It applies the difference from that parent as one new revision. Restore creates a new revision containing the selected snapshot. The revision list retains previous heads and shows parent IDs.
+
+## How edits reach the output
+
+```mermaid
+flowchart TD
+  UI[Manual edit] --> CMD[Validated command registry]
+  Agent[Local planner] --> Draft[Isolated draft]
+  Model[MediaPipe mask job] --> Draft
+  Draft -->|Approve| CMD
+  CMD --> State[Immutable IndexedDB revisions]
+  State --> History[Branch heads and three-way merge]
+  History -->|Validated result| State
+  State --> Render[Canvas compositor and Web Audio]
+  Render --> Preview
+  Render --> Export[MediaRecorder export]
+```
+
+## Command reference
+Agent accepts a JSON array of 1–16 strict commands. Use IDs from Supported commands. For example, substitute a real clip ID in `[{"op":"setTransform","clipId":"CLIP_ID","values":{"opacity":0.7}}]`. Times are integer 30 fps frames. A failed command rejects the whole batch.
+
+| Commands | Arguments |
+|---|---|
+| addTrack / setTrackFlags | id, kind, order, label / trackId, flags |
+| insertClip / removeClip | clip / clipId |
+| moveClip / trimClip | clipId, targetTrackId, start / clipId, newStart, newSourceIn, newDuration |
+| splitClip / duplicateClip | clipId, timelineFrame, rightClipId / clipId, newId, trackId, start, optional audioEnabled |
+| setTransform / setAudio / setTitle | clipId, values containing the fields to change |
+| addEffect / setEffect / removeEffect | clipId and effectId for all. Add takes type and value. Set takes value or enabled. |
+| setKeyframe / removeKeyframe | clipId, keyframe / clipId, property, frame |
+| attachMask / updateMask / removeMask | clipId for all. Attach takes maskAssetId, mode, featherPx and invert. Update takes values. |
+
+The [Zod schemas](src/domain/editor.ts) define valid fields and ranges. The [local planner](src/agent/planner.ts) maps supported phrases to these tools. The [composite workflow](src/agent/composite.ts) adds a masked foreground with audio disabled, a title, background effects and matched scale keys.
+
+## Reproduce the demo
+1. Import a rights-cleared 6–10 second video with audio and add it to V1 on main. Select the clip.
+2. Run the subject composite prompt. Review the trace and switch between Before and After. Apply to a new branch named cinematic.
+3. Select V3, change feather and paint a correction. Scrub adjacent frames. Select V2 to change the title.
+4. Return to main. Create clean, change scale, then compare cinematic in History. Cherry-pick a title edit only onto a branch containing that title. Use a shared baseline clip for a conflicting scale edit.
+5. Select the intended branch, export and re-import the file. Check picture and sound. The next validation step is to repeat this on a consenting moving person.
+
+## Verification
+Run `npm test` and `npm run test:e2e` after model setup. Tests that need the model skip if it is missing. For the branch export checks alone run `npm run test:e2e -- -g "composite plumbing"`. Recordings and screenshots go under `test-results/` and are replaced by later test runs.
+
+On an Intel Core i5-13420H with Chrome 158.0.8127.108, Node 24 and MediaPipe Tasks Vision 1.4.0, typecheck and build passed, along with 11 unit and 9 browser tests. The full run processed 181 synthetic 640×360 frames in 10.5 s on the CPU. The non-person fixture produced mostly empty masks as expected.
+
+| Branch | Expected | Video | Audio | Picture sampled at 1, 3 and 5 s |
+|---|---:|---:|---:|---|
+| cinematic | 6.033 s | 6.038 s | 5.991 s | Center title visible, square moved |
+| ellipse | 6.033 s | 6.043 s | 5.991 s | Manual mask covered center text, side text visible |
+
+Both 1280×720 outputs reopened in Chrome. Each had 440 positive zero crossings between 1 and 2 s of the generated 440 Hz tone. The test allows 0.25 s duration error. These measurements cover synthetic compositing and capture. Moving-person mask quality and audio sync on real footage remain unverified.
+
+## Third-party software
+See [runtime licenses and notices](docs/THIRD_PARTY_NOTICES.txt). The [model setup script](scripts/model.mjs) fetches the Google selfie segmenter separately and checks its digest. Model weights and WASM downloads are excluded from Git. Check the model distribution terms before redistributing weights.

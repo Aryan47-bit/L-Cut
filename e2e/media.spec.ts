@@ -215,11 +215,123 @@ test('composite plumbing on a synthetic non-person video', async ({
   await page.reload()
   await page.locator('[data-track=V3] .clip').click()
   await expect(feather).toHaveValue('7')
-  const download = page.waitForEvent('download', { timeout: 20000 })
-  await click('Export')
-  const file = await download,
-    path = info.outputPath(file.suggestedFilename())
-  await file.saveAs(path)
-  await page.locator('input[type=file]').setInputFiles(path)
-  await expect(page.locator('.asset')).toHaveCount(2)
+  await expect(branch).toHaveValue('cinematic')
+  console.log('Chrome', page.context().browser()?.version())
+  const expected = await page
+    .locator('[data-track=V1] .clip')
+    .evaluate((el) => parseFloat(el.style.width) / 4 / 30)
+  async function verifyExport(name: string, count: number) {
+    const download = page.waitForEvent('download', { timeout: 20000 })
+    await click('Export')
+    const file = await download
+    const filename = file.suggestedFilename()
+    expect(filename.startsWith(name + '-')).toBe(true)
+    const path = info.outputPath(filename)
+    await file.saveAs(path)
+    console.log(name, await status.textContent())
+    await page.locator('input[type=file]').setInputFiles(path)
+    await expect(page.locator('.asset')).toHaveCount(count)
+    const stats = await page.evaluate(async (filename) => {
+      const store = '/src/persistence/store.ts'
+      const { db } = await import(store)
+      const { blob } = await db.assets
+        .filter((a: { name: string }) => a.name === filename)
+        .first()
+      const v = document.createElement('video')
+      const ac = new AudioContext()
+      v.muted = true
+      v.src = URL.createObjectURL(blob)
+      try {
+        await v.play()
+        v.pause()
+        const seek = async (t: number) => {
+          const done = new Promise<void>(
+            (resolve) => (v.onseeked = () => resolve()),
+          )
+          v.currentTime = t
+          await done
+        }
+        if (!isFinite(v.duration)) await seek(1e6)
+        const c = document.createElement('canvas')
+        c.width = v.videoWidth
+        c.height = v.videoHeight
+        const ctx = c.getContext('2d', { willReadFrequently: true })!
+        const frames = []
+        for (const t of [1, 3, 5]) {
+          await seek(t)
+          ctx.drawImage(v, 0, 0)
+          const pixels = ctx.getImageData(0, 0, c.width, c.height).data
+          let center = 0,
+            sides = 0,
+            xSum = 0,
+            samples = 0
+          for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i] < 210 || pixels[i + 1] < 210 || pixels[i + 2] < 210)
+              continue
+            const x = (i / 4) % c.width,
+              y = Math.floor(i / 4 / c.width)
+            if (y >= 320 && y <= 455) {
+              if (Math.abs(x - 640) < 200) center++
+              if (Math.abs(x - 640) > 380) sides++
+            }
+            if (y > 155 && y < 250) {
+              xSum += x
+              samples++
+            }
+          }
+          frames.push({
+            center,
+            sides,
+            motionX: samples ? Math.round(xSum / samples) : null,
+          })
+        }
+        const audio = await ac.decodeAudioData(await blob.arrayBuffer())
+        const data = audio.getChannelData(0)
+        let crossings = 0
+        for (let i = audio.sampleRate; i < 2 * audio.sampleRate; i++)
+          if (data[i - 1] < 0 && data[i] >= 0) crossings++
+        return {
+          width: c.width,
+          height: c.height,
+          video: v.duration,
+          audio: audio.duration,
+          crossings,
+          frames,
+        }
+      } finally {
+        URL.revokeObjectURL(v.src)
+        await ac.close()
+      }
+    }, filename)
+    console.log(JSON.stringify({ name, expected, ...stats }))
+    expect([stats.width, stats.height]).toEqual([1280, 720])
+    expect(Math.abs(stats.video - expected)).toBeLessThan(0.25)
+    expect(Math.abs(stats.audio - expected)).toBeLessThan(0.25)
+    expect(Math.abs(stats.crossings - 440)).toBeLessThan(10)
+    return stats.frames
+  }
+  const original = await verifyExport('cinematic', 2)
+  for (const frame of original) expect(frame.center).toBeGreaterThan(1000)
+  expect(original[2].motionX! - original[0].motionX!).toBeGreaterThan(500)
+
+  // The model has no person to isolate here. A manual mask gives a known
+  // occlusion boundary to verify in the actual encoded output.
+  await fork('ellipse')
+  await page.locator('[data-track=V2] .clip').click()
+  const text = page.getByLabel('Text', { exact: true })
+  await text.fill('L CUT   L CUT   L CUT')
+  await text.press('Enter')
+  await expect(status).toContainText('setTitle')
+  await page.locator('[data-track=V3] .clip').click()
+  await click('Remove mask')
+  await click('Manual ellipse')
+  await click('Apply draft')
+  await expect(status).toContainText('Applied')
+  await page.locator('[data-track=V2] .clip').click()
+  await page.screenshot({ path: info.outputPath('workspace.png') })
+  const masked = await verifyExport('ellipse', 3)
+  for (const frame of masked) {
+    expect(frame.center).toBeLessThan(30)
+    expect(frame.sides).toBeGreaterThan(500)
+  }
 })
