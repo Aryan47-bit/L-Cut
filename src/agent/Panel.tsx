@@ -1,4 +1,4 @@
-import { flagship } from './composite'
+﻿import { flagship } from './composite'
 import { useState } from 'react'
 import { command, type Clip } from '../domain/editor'
 import { uuid, type Session } from '../persistence/store'
@@ -18,10 +18,11 @@ export function Panel({
   draft?: Draft
   preview: boolean
   review: (d?: Draft, show?: boolean) => void
-  approve: () => void
+  approve: (fork?: string) => void
   disabled: boolean
   roto: (full: boolean, manual: boolean) => void
 }) {
+  const [fork, F] = useState('')
   const [text, T] = useState(''),
     [error, E] = useState('')
   const before = s.rev.snapshot
@@ -80,10 +81,17 @@ export function Panel({
               After
             </button>
           </nav>
-          <button className="primary" onClick={approve}>
+          <button className="primary" onClick={() => approve()}>
             Apply draft
           </button>{' '}
           <button onClick={() => review()}>Discard</button>
+          <label>
+            New branch
+            <input value={fork} onChange={(e) => F(e.target.value)} />
+          </label>
+          <button disabled={!fork} onClick={() => approve(fork)}>
+            Apply to new branch
+          </button>
           <h4>Draft trace</h4>
           {draft.trace.map(({ command, ms }, i) => (
             <details key={i}>

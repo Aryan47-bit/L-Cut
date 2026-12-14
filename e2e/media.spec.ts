@@ -142,8 +142,25 @@ test('composite plumbing on a synthetic non-person video', async ({
   await click('Before')
   await expect(page.locator('.clip')).toHaveCount(1)
   await click('After')
-  await click('Apply draft')
+  await page.getByLabel('New branch').fill('cinematic')
+  await click('Apply to new branch')
   await expect(status).toContainText('Applied')
+  await page.locator('[data-track=V3] .clip').click()
+  const branch = page.getByLabel('Current branch')
+  await expect(branch).toHaveValue('cinematic')
+  async function fork(name: string) {
+    await click('History')
+    await page.getByLabel('New branch').fill(name)
+    await click('Create branch')
+    await expect(branch).toHaveValue(name)
+    await click('Inspector')
+  }
+  async function checkout(name: string) {
+    await branch.selectOption(name)
+    await expect(branch).toHaveValue(name)
+  }
+  await fork('uncorrected')
+  await checkout('cinematic')
   await page.locator('[data-track=V3] .clip').click()
   const feather = page.getByLabel('Feather px')
   await feather.fill('7')
@@ -170,6 +187,31 @@ test('composite plumbing on a synthetic non-person video', async ({
     ]
   })
   expect(check).toEqual([1, 0, 255, 0])
+  await checkout('uncorrected')
+  await page.locator('[data-track=V3] .clip').click()
+  await expect(feather).toHaveValue('2')
+  expect(
+    await page.evaluate(async () => {
+      const path = '/src/persistence/store.ts'
+      const { load } = await import(path)
+      const { rev } = await load()
+      return !!rev.snapshot.clips.find((c: any) => c.mask).mask
+        .correctionAssetId
+    }),
+  ).toBe(false)
+  await checkout('main')
+  await expect(page.locator('.clip')).toHaveCount(1)
+  await fork('clean')
+  await page.locator('.clip').click()
+  const scale = page.getByLabel('scale', { exact: true })
+  await scale.fill('1.15')
+  await scale.press('Enter')
+  await expect(status).toContainText('setTransform')
+  await page.reload()
+  await expect(branch).toHaveValue('clean')
+  await page.locator('.clip').click()
+  await expect(scale).toHaveValue('1.15')
+  await checkout('cinematic')
   await page.reload()
   await page.locator('[data-track=V3] .clip').click()
   await expect(feather).toHaveValue('7')

@@ -266,3 +266,22 @@ pre {
   color: #bac0ce;
   font-size: 12px;
 }
+.history {
+  overflow-wrap: anywhere;
+}
+.history button {
+  margin: 2px;
+}
+.history input {
+  width: 148px;
+}
+.revision {
+  width: 98%;
+  text-align: left;
+}
+.history b {
+  color: #e9ebf2;
+}
+.history [role='alert'] {
+  color: #ff8996;
+}

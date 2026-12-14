@@ -1,4 +1,6 @@
-﻿import { composite } from '../agent/composite'
+﻿import { History } from '../history/History'
+import { checkout, type Revision } from '../persistence/store'
+import { composite } from '../agent/composite'
 import { generatePersonMask, correct } from '../roto/masks'
 import { Brush } from '../roto/Brush'
 import { Panel } from '../agent/Panel'
@@ -61,16 +63,30 @@ function Workspace({
   msg: string
   M: (m: string) => void
 }) {
+  const [view, show] = useState<Revision>()
+  function run(fn: () => Promise<Session>) {
+    if (draft) return
+    void task('Updating history', async () => {
+      const next = await fn()
+      set(next)
+      show(undefined)
+      update({
+        id: '',
+        f: Math.min(f, Math.max(0, duration(next.rev.snapshot) - 1)),
+      })
+      M(next.branch.name + ' · ' + next.rev.label)
+    })
+  }
   const [draft, D] = useState<Draft>(),
     [preview, V] = useState(false),
     [right, R] = useState('Inspector')
   const { rev, assets, branch } = s,
-    p = preview && draft ? draft.snapshot : rev.snapshot
+    p = view?.snapshot ?? (preview && draft ? draft.snapshot : rev.snapshot)
   function review(d?: Draft, show = false) {
     D(d)
     V(show)
   }
-  function approve() {
+  function approve(fork?: string) {
     if (!draft || draft.base !== rev.id) {
       M('Stale draft. Discard and rebuild.')
       return
@@ -87,6 +103,7 @@ function Workspace({
             'Local edit plan',
             'agent-local',
           ),
+          fork,
         ),
       )
       review()
@@ -98,7 +115,7 @@ function Workspace({
     selected = p.clips.find((c) => c.id === id),
     total = duration(p),
     busy = !!mode,
-    blocked = busy || !!draft
+    blocked = busy || !!draft || !!view
   const canvas = useRef<HTMLCanvasElement>(null),
     player = useRef<Player | null>(null),
     picker = useRef<HTMLInputElement>(null)
@@ -203,6 +220,7 @@ function Workspace({
     }
   }
   function commit(q: Command[] | 'undo' | 'redo') {
+    if (view) return
     if (draft) {
       M('Apply or discard the draft first')
       return
@@ -330,7 +348,19 @@ function Workspace({
         <strong>L Cut</strong>
         {p.name}
         <small>{mode || 'Saved locally'}</small>
-        <b>{branch.name}</b>
+        <select
+          aria-label="Current branch"
+          disabled={busy || !!draft}
+          value={branch.name}
+          onChange={(e) => {
+            const name = e.target.value
+            run(() => checkout(s, name))
+          }}
+        >
+          {s.refs.map((b) => (
+            <option key={b.name}>{b.name}</option>
+          ))}
+        </select>
         <button
           title="Undo"
           disabled={blocked || !rev.parents.length}
@@ -362,7 +392,9 @@ function Workspace({
         </button>
         <button
           className="primary"
-          disabled={!!draft || (busy && mode !== 'Recording') || !total}
+          disabled={
+            !!view || !!draft || (busy && mode !== 'Recording') || !total
+          }
           onClick={() => {
             if (mode === 'Recording') {
               player.current!.stop()
@@ -454,7 +486,8 @@ function Workspace({
         </aside>
         <section>
           <nav>
-            Program {draft && (preview ? '· Draft' : '· Original')}{' '}
+            Program {view && '· ' + view.id.slice(0, 8)}{' '}
+            {draft && (preview ? '· Draft' : '· Original')}{' '}
             <small>1280 × 720 · 30 fps</small>
           </nav>
           <canvas ref={canvas} width={1280} height={720} />
@@ -487,13 +520,26 @@ function Workspace({
         </section>
         <aside>
           <nav>
-            {['Inspector', 'Agent'].map((t) => (
-              <button key={t} aria-pressed={right === t} onClick={() => R(t)}>
+            {['Inspector', 'Agent', 'History'].map((t) => (
+              <button
+                key={t}
+                aria-pressed={right === t}
+                disabled={(!!draft && t === 'History') || busy}
+                onClick={() => {
+                  if (t !== 'History') show(undefined)
+                  R(t)
+                }}
+              >
                 {t}
               </button>
             ))}
           </nav>
-          {right === 'Agent' ? (
+          {right === 'History' ? (
+            <History
+              key={branch.name + rev.id}
+              {...{ s, run, show, view, busy }}
+            />
+          ) : right === 'Agent' ? (
             <Panel
               {...{
                 s,

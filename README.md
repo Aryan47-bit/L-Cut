@@ -1,4 +1,4 @@
-# L Cut
+﻿# L Cut
 Use Node 24 and desktop Chrome. Run `npm ci` then `npm run dev`. Keep the same local origin for browser storage. No external AI service is enabled.
 Run `npm run typecheck`, `npm run build` and `npm run test:e2e` (installed Chrome).
 ## Local editing
@@ -14,4 +14,11 @@ The local workspace already has the approved model. On a fresh checkout, run `no
 
 Select a plain V1 clip up to 12s with V2 and V3 free. In Agent choose Subject composite prompt, Preview draft, then Before / After. Apply and select V3 to edit feather or paint on the green source overlay. Corrections affect one source frame. Inspector also offers a manual ellipse. For comparison, use a clear shot of one moving person. Check occlusion by scrubbing and reopen the downloaded export. Background blur can bleed across silhouettes. Source seeking is approximate. Backup requires retaining originals and regenerating masks and manual corrections after storage loss. The manifest has no mask pixels.
 
-The included synthetic video and black frame test the runtime and editing pipeline. Moving-person acceptance is pending. Branches, merging and cherry-picking are pending.
+The included synthetic video and black frame test the runtime and editing pipeline. Moving-person acceptance is pending.
+
+## Timeline history
+Create a branch in History or enter a new branch name when applying an Agent draft. Switch with the top selector. Each branch has its own persistent undo and redo pointers. Original media and immutable masks are shared.
+
+Select another branch head in History. A and B switch the monitor at the same playhead. Preview merge combines edits since the unique common ancestor. Timing and mask settings each stay together. Resolve competing changes with ours or theirs, inspect Show result, then confirm. Invalid combinations such as overlapping clips are blocked. Fast-forward advances the current pointer. Other merges record two parents. Undo follows the first parent.
+
+Select a single-parent revision for Cherry-pick. It applies the difference from that parent as one new revision. Restore creates a new revision containing the selected snapshot. The revision list retains previous heads and shows parent IDs.

@@ -1,4 +1,5 @@
-﻿import Dexie, { type Table } from 'dexie'
+﻿import { propose, type Choices, type Mode, type Patch } from '../history/merge'
+import Dexie, { type Table } from 'dexie'
 import {
   initial,
   validate,
@@ -9,6 +10,8 @@ import {
 export const uuid = () => crypto.randomUUID()
 export type Source = Asset & { blob: Blob; thumb?: string }
 export type Revision = {
+  cherryPickedFrom?: string
+  patch?: Patch
   id: string
   projectId: string
   parents: string[]
@@ -53,7 +56,11 @@ export const revision = (
 })
 export async function load() {
   return db.transaction('rw', db.tables, async () => {
-    let branch = await db.branches.toCollection().first()
+    const project = await db.table('projects').toCollection().first()
+    let branch = project
+      ? await db.branches.get([project.id, project.currentBranch])
+      : undefined
+    if (project && !branch) throw Error('Missing current branch')
     if (!branch) {
       const root = revision(initial(uuid()), [], [], 'Empty sequence')
       branch = {
@@ -71,37 +78,134 @@ export async function load() {
     const rev = (await db.revisions.get(branch.head))!,
       assets = await db.assets.toArray()
     validate(rev.snapshot, assets)
-    return { rev, assets, branch }
+    return { rev, assets, branch, refs: await db.branches.toArray() }
   })
 }
 export type Session = Awaited<ReturnType<typeof load>>
-export async function save(s: Session, action: Revision | 'undo' | 'redo') {
-  return db.transaction('rw', db.revisions, db.branches, async () => {
-    const branch = await db.branches.get([s.branch.projectId, s.branch.name])
-    if (!branch || branch.head !== s.rev.id)
-      throw Error('Head changed. Reload to continue.')
-    let rev: Revision
-    if (typeof action === 'string') {
-      const next = action === 'undo' ? s.rev.parents[0] : branch.redo.pop()
-      if (!next) throw Error('No ' + action)
-      rev = (await db.revisions.get(next))!
-      if (action === 'undo') branch.redo.push(s.rev.id)
-      else if (rev.parents[0] !== branch.head) throw Error('Redo invalid')
-    } else {
-      rev = action
-      if (rev.parents[0] !== branch.head) throw Error('Stale draft')
-      await db.revisions.add(rev)
-      branch.redo = []
-    }
-    branch.head = rev.id
-    await db.branches.put(branch)
-    return { ...s, rev, branch }
-  })
+export async function save(
+  s: Session,
+  action: Revision | 'undo' | 'redo',
+  fork?: string,
+): Promise<Session> {
+  return db.transaction(
+    'rw',
+    db.revisions,
+    db.branches,
+    db.table('projects'),
+    async () => {
+      let branch = await db.branches.get([s.branch.projectId, s.branch.name])
+      if (!branch || branch.head !== s.rev.id)
+        throw Error('Head changed. Reload to continue.')
+      if (fork !== undefined) branch = await createBranch(s, fork)
+      let rev: Revision
+      if (typeof action === 'string') {
+        const next = action === 'undo' ? s.rev.parents[0] : branch.redo.pop()
+        if (!next) throw Error('No ' + action)
+        rev = (await db.revisions.get(next))!
+        if (action === 'undo') branch.redo.push(s.rev.id)
+        else if (rev.parents[0] !== branch.head) throw Error('Redo invalid')
+      } else {
+        rev = action
+        if (rev.parents[0] !== branch.head) throw Error('Stale draft')
+        await db.revisions.add(rev)
+        branch.redo = []
+      }
+      branch.head = rev.id
+      await db.branches.put(branch)
+      return { ...s, rev, branch, refs: await db.branches.toArray() }
+    },
+  )
 }
 export function storeSource(a: Source) {
   return db.transaction('rw', db.assets, async () => {
     if ((await db.assets.filter((a) => a.kind !== 'mask').count()) >= 8)
       throw Error('Eight source limit')
     await db.assets.add(a)
+  })
+}
+async function createBranch(s: Session, name: string) {
+  if (!/^[a-zA-Z0-9_-]{1,40}$/.test(name))
+    throw Error('Use 1–40 letters, digits, underscores or dashes.')
+  if (
+    (await db.branches.toArray()).some(
+      (b) => b.name.toLowerCase() === name.toLowerCase(),
+    )
+  )
+    throw Error('Branch name already in use')
+  const branch = { ...s.branch, name, head: s.rev.id, redo: [] }
+  await db.branches.add(branch)
+  await db.table('projects').update(branch.projectId, { currentBranch: name })
+  return branch
+}
+export async function checkout(
+  s: Session,
+  name: string,
+  create = false,
+): Promise<Session> {
+  return db.transaction('rw', db.tables, async () => {
+    const id = s.rev.projectId
+    if ((await db.branches.get([id, s.branch.name]))?.head !== s.rev.id)
+      throw Error('Head changed. Reload to continue.')
+    if (create) await createBranch(s, name)
+    else {
+      if (!(await db.branches.get([id, name]))) throw Error('Missing branch')
+      await db.table('projects').update(id, { currentBranch: name })
+    }
+    return load()
+  })
+}
+export async function integrate(
+  s: Session,
+  target: string,
+  mode: Mode,
+  choices: Choices,
+  source?: string,
+): Promise<Session> {
+  return db.transaction('rw', db.tables, async () => {
+    const id = s.rev.projectId
+    const branch = await db.branches.get([id, s.branch.name])
+    if (!branch || branch.head !== s.rev.id)
+      throw Error('Head changed. Reload to continue.')
+    if (
+      mode === 'merge' &&
+      (!source ||
+        source === branch.name ||
+        (await db.branches.get([id, source]))?.head !== target)
+    )
+      throw Error('Source changed. Refresh history.')
+    const incoming = await db.revisions.get(target)
+    if (!incoming) throw Error('Unknown revision')
+    const assets = await db.assets.toArray()
+    const result = propose(
+      await db.revisions.where('projectId').equals(id).toArray(),
+      s.rev,
+      incoming,
+      mode,
+      assets,
+      choices,
+    )
+    if (result.error) throw Error(result.error)
+    if (result.fast) {
+      branch.head = target
+      branch.redo = []
+      await db.branches.put(branch)
+      return {
+        ...s,
+        branch,
+        rev: incoming,
+        assets,
+        refs: await db.branches.toArray(),
+      }
+    }
+    const rev = revision(
+      result.snapshot,
+      mode === 'merge' ? [s.rev.id, target] : [s.rev.id],
+      [],
+      mode + ' ' + (source || target.slice(0, 8)),
+      mode === 'merge' ? 'merge' : 'human',
+    )
+    if (mode === 'pick') rev.cherryPickedFrom = target
+    rev.patch = { clips: result.snapshot.clips, tracks: result.snapshot.tracks }
+    return save({ ...s, assets }, rev)
   })
 }
