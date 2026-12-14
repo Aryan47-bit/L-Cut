@@ -1,4 +1,4 @@
-﻿# L Cut
+# L Cut
 
 **A browser-based non-linear video editor where human editors and AI agents operate through the same validated command engine, with on-device person segmentation and Git-inspired timeline version control.**
 
